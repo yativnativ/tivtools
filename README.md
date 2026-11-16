@@ -78,7 +78,9 @@ zum Testen bevor es live geht.
   `'unsafe-inline'` aus, der Build bricht ab, sobald `style="…"` im Markup steht. Details und
   der Vorschlag für den Proxy-Worker stehen in `SECURITY.md`.
 - **Typo-Skala als Tokens** (`:root` in `CSS`): Text 13/15/17/20, Versalien 11 und 13, Display 22 und
-  vier fluide Stufen. Laufweite Display -.035/-.022/-.012em, Versalien .08em (13 px) und .1em (11 px).
+  vier fluide Stufen. Laufweite Display -.028/-.02/-.012em, dazu Wortabstand +.1/+.07/+.04em (Fraunces Black
+  hat einen schmalen Wortzwischenraum, ohne den Ausgleich laufen Wörter zusammen). Versalien .08em (13 px)
+  und .1em (11 px).
   Zeilenhöhen 1 / 1.05 / 1.15 / 1.3 / 1.5 / 1.6. Senkrechte Abstände 2/4/8/12/16/24/32/48 px.
   Fließtext 52ch breit. Neue Regeln bitte aus dieser Skala bedienen, keine Einzelwerte.
 - **Deutsche Typografie beim Bauen**: `typo_html()` setzt im sichtbaren Text „ “ und geschützte

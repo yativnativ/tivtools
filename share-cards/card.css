@@ -15,11 +15,11 @@ body{font-family:"Inter",sans-serif;-webkit-font-smoothing:antialiased;text-rend
 .card{position:relative;width:100%;height:100%;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
 .light{background:var(--light);color:var(--ink);--rule:rgba(10,74,74,.28);--soft:var(--ink-2);--quiet:var(--mute)}
 .green{background:var(--ink);color:var(--light);--rule:rgba(243,235,227,.3);--soft:var(--light);--quiet:rgba(243,235,227,.78)}
-.top{display:flex;align-items:center;gap:.7em;font:italic 700 1em/1 "Fraunces",serif;font-variation-settings:"opsz" 40;letter-spacing:-.005em;white-space:nowrap}
+.top{display:flex;align-items:center;gap:.7em;font:italic 700 1em/1 "Fraunces",serif;font-variation-settings:"opsz" 40;letter-spacing:0;word-spacing:.04em;white-space:nowrap}
 .top::after{content:"";flex:0 0 2.6em;height:2px;background:currentColor}
 .green .top{color:var(--yellow)}
 .main{min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center}
-h1{font:900 1em/1 "Fraunces",serif;font-variation-settings:"opsz" 144;font-feature-settings:"kern","liga","ss01";letter-spacing:-.035em;text-wrap:balance;hyphens:manual}
+h1{font:900 1em/1 "Fraunces",serif;font-variation-settings:"opsz" 144;font-feature-settings:"kern","liga","ss01";letter-spacing:-.028em;word-spacing:.1em;text-wrap:balance;hyphens:manual}
 .nb{white-space:nowrap}
 .dot{display:inline-block;width:.19em;height:.19em;border-radius:50%;background:var(--green);margin-left:.06em}
 mark{display:inline-block;background:var(--yellow);color:var(--ink);padding:.0em .13em .05em;margin:0 -.03em;border-radius:2px;transform:rotate(-1.6deg)}
@@ -35,6 +35,7 @@ mark{display:inline-block;background:var(--yellow);color:var(--ink);padding:.0em
 /* ---------- OG 1200 x 630 ---------- */
 .og{padding:64px}
 .og .top{font-size:32px}
+.og .main{justify-content:flex-start;padding:44px 0 30px}
 .og h1{font-size:112px}
 .og .sub{margin-top:28px;max-width:960px;font:700 38px/1.32 "Inter",sans-serif;color:var(--soft);text-wrap:balance}
 .og .foot{padding-top:26px;font-size:27px;grid-template-columns:auto 1fr}
@@ -43,7 +44,7 @@ mark{display:inline-block;background:var(--yellow);color:var(--ink);padding:.0em
 .vz{padding:72px}
 .vz .top{font-size:34px}
 .vz .main{justify-content:center;padding:32px 0}
-.vz h1{font-size:104px;line-height:1.02}
+.vz h1{font-size:92px;line-height:1.04}
 .vz .fact{margin-top:48px;padding-top:40px;border-top:1px solid var(--rule)}
 .vz .fact p{font:700 44px/1.36 "Inter",sans-serif;text-wrap:pretty}
 .vz .fact p.kicker{font:700 24px/1.2 "Inter",sans-serif;margin-bottom:20px}
@@ -60,13 +61,13 @@ mark{display:inline-block;background:var(--yellow);color:var(--ink);padding:.0em
 .rs h1+.rom{margin-top:16px}
 .rs h1+.de,.rs h1+.rom+.de{margin-top:18px}
 .rs .rom{font:italic 400 32px/1.3 "Inter",sans-serif;color:var(--quiet);margin-top:10px}
-.rs .rows{margin-top:48px;border-top:2px solid var(--ink)}
-.rs .row{padding:30px 0 34px;border-bottom:1px solid var(--rule)}
+.rs .rows{margin-top:48px;border-top:2px solid var(--ink);flex:1 1 auto;display:flex;flex-direction:column}
+.rs .row{padding:30px 0 34px;border-bottom:1px solid var(--rule);flex:1 1 auto;display:flex;flex-direction:column;justify-content:center}
 .rs .row:last-child{border-bottom:0}
-.rs .x{margin-top:12px;font:900 66px/1.1 "Fraunces",serif;font-variation-settings:"opsz" 72;font-feature-settings:"ss01";letter-spacing:-.02em;text-wrap:balance}
+.rs .x{margin-top:12px;font:900 66px/1.1 "Fraunces",serif;font-variation-settings:"opsz" 72;font-feature-settings:"ss01";letter-spacing:-.018em;word-spacing:.07em;text-wrap:balance}
 .rs .foot{padding-top:34px;font-size:29px}
 /* Schriften ohne Fraunces-Abdeckung: Systemschrift mit voller Abdeckung statt Glyphen-Mix */
-.sys-el h1,.sys-el .x{font-family:"Georgia","Times New Roman",serif;font-weight:700;letter-spacing:-.01em}
-.sys-ja h1,.sys-ja .x{font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;font-weight:800;letter-spacing:0;line-height:1.2}
+.sys-el h1,.sys-el .x{font-family:"Georgia","Times New Roman",serif;font-weight:700;letter-spacing:-.01em;word-spacing:0}
+.sys-ja h1,.sys-ja .x{font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;font-weight:800;letter-spacing:0;word-spacing:0;line-height:1.2}
 .sys-ja h1{line-height:1.12}
 .sys-ja .x{text-wrap:wrap;word-break:auto-phrase}

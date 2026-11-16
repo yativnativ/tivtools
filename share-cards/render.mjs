@@ -29,16 +29,35 @@ for (const j of jobs) {
     await document.fonts.ready;
     // Umbruch der Headline: Zeilen und Wörter in der letzten Zeile
     const h1 = document.querySelector('h1');
-    const tops = [];
-    const walker = document.createTreeWalker(h1, NodeFilter.SHOW_TEXT);
-    while (walker.nextNode()) {
-      const n = walker.currentNode;
-      for (const m of n.textContent.matchAll(/\S+/g)) {
-        const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
-        const b = r.getBoundingClientRect(); tops.push(Math.round(b.top / 8));
+    const wrapInfo = () => {
+      const tops = [], words = [];
+      const walker = document.createTreeWalker(h1, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const n = walker.currentNode;
+        for (const m of n.textContent.matchAll(/\S+/g)) {
+          const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length);
+          tops.push(Math.round(r.getBoundingClientRect().top / 8)); words.push(m[0]);
+        }
       }
+      const lastTop = tops[tops.length - 1], last = tops.filter(t => t === lastTop).length;
+      return { lines: new Set(tops).size, last, first: words[tops.indexOf(lastTop)] || '', n: words.length };
+    };
+    // Ein einzelnes Wort in der letzten Zeile: Headline bis zu 15 % kleiner setzen, wenn das den
+    // Umbruch heilt. Klammerzusätze wie „(vegana)“ dürfen allein stehen.
+    let w = wrapInfo();
+    // Lieber eine Zeile weniger als eine etwas größere Headline: bis zu 12 % kleiner, wenn das eine Zeile spart
+    if (w.lines > 1 && sizes.h1) {
+      const start = sizes.h1; let s = start, better = false;
+      while (s > start * 0.88) { s -= 2; h1.style.fontSize = s + 'px'; const t = wrapInfo(); if (t.lines < w.lines && !over()) { better = true; w = t; break; } }
+      if (better) sizes.h1 = s; else { h1.style.fontSize = start + 'px'; w = wrapInfo(); }
     }
-    const lines = [...new Set(tops)].length, last = tops.filter(t => t === tops[tops.length - 1]).length;
+    const lone = x => x.lines > 1 && x.last === 1 && x.n > 2 && !x.first.startsWith('(');
+    if (lone(w) && sizes.h1) {
+      const start = sizes.h1; let s = start, healed = false;
+      while (s > start * 0.85) { s -= 2; h1.style.fontSize = s + 'px'; const t = wrapInfo(); if (!lone(t) && !over()) { healed = true; w = t; break; } }
+      if (healed) sizes.h1 = s; else { h1.style.fontSize = start + 'px'; w = wrapInfo(); }
+    }
+    const lines = w.lines, last = w.last;
     const card = document.querySelector('.card').getBoundingClientRect();
     let edge = 9999;
     for (const el of document.querySelectorAll('h1,.sub,.fact p,.src,.x,.de,.rom,.top,.kicker,.foot span,.foot img')) {

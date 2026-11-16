@@ -264,7 +264,7 @@ def main():
         for a in veg["arguments"]:
             if a.get("motif"):
                 add("veganizer", a["slug"], vz_card(a), ROOT / "grafik-cards" / f'{a["slug"]}.png', 1080, 1080,
-                    [{"sel": "h1", "max": 104, "min": 64, "step": 2}, {"sel": ".fact p:not(.kicker):not(.src)", "max": 44, "min": 36, "step": 1}])
+                    [{"sel": "h1", "max": 92, "min": 64, "step": 2}, {"sel": ".fact p:not(.kicker):not(.src)", "max": 44, "min": 36, "step": 1}])
     if "reise" in series:
         check_coverage(reise["languages"])
         for l in reise["languages"]:
