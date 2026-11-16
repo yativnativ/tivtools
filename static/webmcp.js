@@ -1,4 +1,4 @@
-/* This Is Vegan Tools — WebMCP tool registration (document.modelContext).
+/* This Is Vegan Tools: WebMCP tool registration (document.modelContext).
    Gives in-browser AI agents a structured E-Nummern-Check instead of scraping.
    No-op in browsers without WebMCP support. */
 

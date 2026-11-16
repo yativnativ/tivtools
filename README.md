@@ -66,11 +66,19 @@ zum Testen bevor es live geht.
   SEO-Nutzens, kein Reverse-Proxy nötig. Wechsel auf
   `this-is-vegan.com/tools/...` später möglich: in `build.py` nur
   `BASE_URL` und `PREFIX` ändern und neu bauen.
-- **Fonts self-hosted** (`assets/fonts/`, variable woff2, Latin-Subset,
-  54 KB gesamt): keine Google-Fonts-Requests, keine Consent-Frage, schnellerer LCP.
-- **CSS inline pro Seite**: spart den Render-blocking Request. Seitengröße
-  bleibt unter 20 KB (Checker 56 KB wegen eingebetteter Suchdaten).
-- **JS nur auf der Checker-Seite**, Detailseiten und Hub sind komplett statisch.
+- **Design = Theme „TIV Wissen“ der Hauptseite** (seit 11/2026): Tokens, Kopf, Fuß und
+  Navigation folgen `~/this-is-vegan/theme/tiv-wissen/`. Ändert sich dort etwas Grundlegendes
+  (Farben, Menüpunkte, Footer-Links), hier in `build.py` nachziehen: `CSS` (`:root`),
+  `NAV_MAIN`, `render_header()`, `render_footer()`.
+- **Fonts self-hosted** (`assets/fonts/`): Fraunces variabel (Display) und Inter 400/400i/600/700
+  aus dem Theme-Ordner, zusammen rund 175 KB. Vorgeladen werden nur Fraunces, Inter 400 und 600.
+- **CSS inline pro Seite, in Modulen**: `CSS` ist die Basis, `CSS_MODULES` hängt nur an, was die
+  Seite braucht (Marker = Klassenname im Markup). Kein Render-blocking Request.
+- **Keine `style`-Attribute, keine Inline-Handler**: Die Content-Security-Policy kommt ohne
+  `'unsafe-inline'` aus, der Build bricht ab, sobald `style="…"` im Markup steht. Details und
+  der Vorschlag für den Proxy-Worker stehen in `SECURITY.md`.
+- **JS nur, wo es gebraucht wird**: ein kleines Seitenskript (Menü, Suche, Teilen, Newsletter),
+  dazu das Tool-Skript der jeweiligen Seite. Detailseiten haben kein Tool-Skript.
 - **SEO pro Detailseite**: FAQPage- + BreadcrumbList-Schema, Canonical,
   OG/Twitter-Tags, interne Verlinkung (ähnliche Zusatzstoffe + 2 rotierende
   Magazin-Links), Meta-Description mit Verdict im ersten Satz.

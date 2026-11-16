@@ -11,9 +11,12 @@ Liest data/enummern-data.json und baut nach dist/:
 
 Aufruf:  python3 build.py
 """
+import base64
+import hashlib
 import html
 import json
 import os
+import re
 import shutil
 import urllib.parse
 from datetime import date
@@ -86,6 +89,12 @@ def esc(s):
     return html.escape(str(s), quote=True)
 
 
+def js_json(obj):
+    """JSON fuer die Einbettung in <script>: kompakt, und "</" entschaerft, damit Daten
+    das Skript-Element nie vorzeitig schliessen koennen."""
+    return json.dumps(obj, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+
+
 def slug(code):
     return code.lower()
 
@@ -146,356 +155,495 @@ def meta_description(a):
     return desc
 
 
-# ---------------------------------------------------------------- CSS
-
+# ---------------------------------------------------------------- CSS (CD 2026)
+# These: der Service-Teil einer gut gesetzten Wochenzeitung. Ein Strukturprinzip
+# (durchlaufende Haarlinie), ein Motiv (gruener Punkt, Markerstrich), zwei Familien
+# (Fraunces als Display, Inter als Text). Tokens 1:1 aus dem Theme "TIV Wissen"
+# (theme/tiv-wissen/assets/css/tiv.css). Kein Blur, keine Schatten, keine Verlaeufe,
+# kleiner Radius (--r). Ampelfarben gedeckt und AA-fest (weiss auf Flaeche >= 6:1,
+# Farbe auf Paper >= 5,8:1), immer zusaetzlich mit Textlabel.
 CSS = """
-:root{
---paper:#fbf6ee;--cream:#f6ece1;--ink:#0a3030;--ink2:#5f6f67;
---teal:#0a4a4a;--tealdeep:#0a3a30;--green:#29a579;--green-deep:#106050;--teal-card:#0a3a30;
---terra:#e59875;--terra-light:#f7b79a;--peach:#f8decd;
---card:#ffffff;--cardline:#efe3d2;--line:#e7dccb;--pill:#e3d6c4;
---yes:#2a9d6f;--no:#c0392b;--maybe:#d68a3a;
---serif:'Fraunces',Georgia,'Times New Roman',serif}
-*{box-sizing:border-box;margin:0;padding:0}
-@font-face{font-family:'Fraunces';font-style:normal;font-weight:400 900;font-display:swap;src:url(/fonts/fraunces-latin.woff2) format('woff2')}
-@font-face{font-family:'Fraunces';font-style:italic;font-weight:400 700;font-display:swap;src:url(/fonts/fraunces-italic-latin.woff2) format('woff2')}
-@font-face{font-family:'Bricolage Grotesque';font-style:normal;font-weight:400 700;font-display:swap;src:url(/fonts/bricolage-latin.woff2) format('woff2')}
-html{scroll-behavior:smooth}
-body{background:var(--paper);color:var(--ink);font-family:'Bricolage Grotesque',system-ui,sans-serif;line-height:1.5;-webkit-font-smoothing:antialiased;min-height:100vh}
-.wrap{max-width:1080px;margin:0 auto;padding:0 22px}
-a{color:inherit}
-img{max-width:100%}
-/* header */
-header.site{padding:20px 0 6px;display:flex;align-items:center;justify-content:space-between;gap:16px}
-.brand{display:flex;align-items:center;gap:10px;text-decoration:none}
-.brand .logo{height:34px;width:auto;display:block}
-.brand .dot{display:none}
-.brand small{display:none}
-.free{font-family:'Bricolage Grotesque';font-weight:700;font-size:12px;letter-spacing:.02em;color:var(--green-deep);background:#fff;border:1.5px solid var(--peach);padding:8px 15px;border-radius:999px;white-space:nowrap}
-.crumbs{padding:8px 0 0;font-size:13px;color:#8a9690}
-.crumbs a{text-decoration:none}
-.crumbs a:hover{text-decoration:underline}
-.crumbs span{opacity:.6;margin:0 6px}
-/* hero = dark colour-block panel */
-.hero{position:relative;background:var(--teal);border-radius:32px;padding:42px 46px;margin-top:14px;overflow:hidden;text-align:center}
-.hero::before{content:"";position:absolute;right:-90px;top:-130px;width:330px;height:330px;border-radius:50%;background:rgba(41,165,121,.15);pointer-events:none}
-.hero.left{text-align:left}
-.hero>*{position:relative}
-.eyebrow{display:inline-block;font-family:'Bricolage Grotesque';font-weight:700;font-size:13px;letter-spacing:.02em;color:#8a4a2a;background:var(--peach);padding:8px 15px;border-radius:16px;margin-bottom:18px;box-shadow:0 6px 16px -8px rgba(0,0,0,.4);transform:rotate(-2deg)}
-h1{font-family:var(--serif);font-weight:700;letter-spacing:-1px;font-size:clamp(38px,7vw,66px);line-height:1.02;color:var(--cream)}
-h1.detail{font-size:clamp(32px,5.5vw,52px)}
-h1 .q{color:var(--terra-light);font-style:italic}
-.sub{margin:18px auto 0;max-width:480px;font-size:17px;color:var(--peach);opacity:.94}
-.hero.left .sub{margin-left:0}
-h2{font-family:var(--serif);font-weight:600;font-size:clamp(26px,4vw,34px);letter-spacing:-.3px;color:var(--ink)}
-/* search */
-.search-shell{margin:24px auto 0;max-width:480px;position:relative}
-.hero.left .search-shell{margin-left:0}
-.search-box{display:flex;align-items:center;gap:10px;background:var(--cream);border-radius:16px;padding:7px 7px 7px 18px;border:2px solid transparent;transition:border-color .15s}
-.search-box:focus-within{border-color:var(--green)}
-.search-box svg{flex:none;color:var(--green-deep)}
-#q{flex:1;min-width:0;border:0;background:transparent;outline:none;font-family:'Bricolage Grotesque';font-weight:500;font-size:16px;color:var(--ink);padding:12px 0}
-#q::placeholder{color:#9a8a78}
-.go{flex:none;border:0;cursor:pointer;background:var(--green);color:#fff;font-family:'Bricolage Grotesque';font-weight:700;font-size:15px;padding:13px 22px;border-radius:12px;transition:background .15s,transform .1s}
-.go:hover{background:var(--green-deep)}
-.go:active{transform:scale(.97)}
-.chips{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin:14px auto 0;max-width:520px}
-.hero.left .chips{justify-content:flex-start}
-.chips span{font-size:12px;color:var(--peach);opacity:.65;align-self:center;margin-right:2px}
-.chip{border:1px solid rgba(248,222,205,.32);background:transparent;color:var(--peach);font-family:'Bricolage Grotesque';font-weight:500;font-size:12.5px;padding:6px 13px;border-radius:999px;cursor:pointer;transition:all .14s}
-.chip:hover{background:var(--peach);color:var(--ink);border-color:var(--peach)}
-/* result card (light) */
-#result{margin:26px auto 0;max-width:640px}
-.hero .search-shell+.chips+#result,#result{}
-.card{background:var(--card);color:var(--ink);border:1px solid var(--cardline);border-radius:20px;overflow:hidden;box-shadow:0 18px 44px -26px rgba(0,0,0,.45);animation:pop .28s cubic-bezier(.2,.9,.3,1.2);text-align:left}
-@keyframes pop{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:none}}
-.verdict{display:flex;align-items:center;gap:14px;padding:18px 24px;color:#fff;font-family:var(--serif);font-weight:600}
-.verdict.yes{background:var(--yes)}.verdict.no{background:var(--no)}.verdict.maybe{background:var(--maybe)}
-.verdict .mark{width:38px;height:38px;flex:none;border-radius:50%;background:rgba(255,255,255,.22);display:grid;place-items:center;font-size:22px;font-family:'Bricolage Grotesque'}
-.verdict .vtext{font-size:23px;letter-spacing:-.01em;line-height:1.1}
-.verdict .vtext small{display:block;font-family:'Bricolage Grotesque';font-weight:600;font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.85}
-.card-body{padding:22px 24px 24px}
-.enum{font-family:var(--serif);font-weight:700;font-size:30px;letter-spacing:-.5px;color:var(--ink)}
-.ename{font-family:'Bricolage Grotesque';font-weight:600;font-size:17px;color:var(--green-deep);margin-top:1px}
-.klasse{display:inline-block;margin-top:12px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--green-deep);background:rgba(16,96,80,.1);padding:5px 11px;border-radius:8px}
-.info{margin-top:14px;font-size:16px;color:#3a4f4b}
-.note{margin-top:14px;padding:13px 15px;border-radius:11px;font-size:14px;background:rgba(214,138,58,.12);border-left:3px solid var(--maybe);color:#7a4f1a;display:flex;gap:9px}
-.note b{font-weight:700}
-.detail-link{display:inline-block;margin-top:16px;font-family:'Bricolage Grotesque';font-weight:700;font-size:14px;color:var(--green-deep)}
-.miss{background:var(--card);color:var(--ink);border:1px solid var(--cardline);border-radius:18px;padding:26px 24px;text-align:center;box-shadow:0 18px 44px -26px rgba(0,0,0,.4);animation:pop .28s ease}
-.miss h3{font-family:var(--serif);font-weight:600;font-size:21px}
-.miss p{margin-top:6px;color:#5f6f67;font-size:15px}
-/* list + filters */
-.listsec{margin-top:56px;padding-bottom:10px}
-.listhead{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:18px}
-.listhead p{font-size:14px;color:var(--ink2);max-width:360px;margin-top:2px}
-.filters{display:flex;gap:8px;flex-wrap:wrap}
-.filt{cursor:pointer;border:1.5px solid var(--pill);background:#fff;color:var(--ink);font-family:'Bricolage Grotesque';font-weight:600;font-size:13px;padding:9px 15px;border-radius:999px;display:flex;align-items:center;gap:7px;transition:all .14s}
-.filt .swatch{width:9px;height:9px;border-radius:50%}
-.filt.s-yes .swatch{background:var(--yes)}.filt.s-no .swatch{background:var(--no)}.filt.s-maybe .swatch{background:var(--maybe)}
-.filt.active{background:var(--ink);color:var(--cream);border-color:var(--ink)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
-.item{background:#fff;border:1px solid var(--cardline);border-radius:15px;padding:15px 17px;cursor:pointer;transition:all .14s;display:flex;gap:12px;align-items:center;text-decoration:none;box-shadow:0 8px 22px -20px rgba(0,0,0,.4)}
-.item:hover{transform:translateY(-2px);box-shadow:0 14px 30px -20px rgba(0,0,0,.45)}
-.item .bar{width:5px;align-self:stretch;border-radius:4px;flex:none}
-.item.yes .bar{background:var(--yes)}.item.no .bar{background:var(--no)}.item.maybe .bar{background:var(--maybe)}
-.item .en{font-family:'Bricolage Grotesque';font-weight:700;font-size:16px;color:var(--ink)}
-.item .nm{font-size:12.5px;color:#8a8073;margin-top:1px}
-.item.hidden{display:none}
-.empty{grid-column:1/-1;text-align:center;color:var(--ink2);padding:30px;font-size:15px;display:none}
-/* generic sections */
-.section{margin-top:52px}
+@font-face{font-family:"Fraunces";src:url(/fonts/fraunces-var.woff2) format("woff2");font-weight:300 900;font-style:normal;font-display:swap}
+@font-face{font-family:"Inter";src:url(/fonts/inter-400.woff2) format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Inter";src:url(/fonts/inter-400i.woff2) format("woff2");font-weight:400;font-style:italic;font-display:swap}
+@font-face{font-family:"Inter";src:url(/fonts/inter-600.woff2) format("woff2");font-weight:600;font-style:normal;font-display:swap}
+@font-face{font-family:"Inter";src:url(/fonts/inter-700.woff2) format("woff2");font-weight:700;font-style:normal;font-display:swap}
+:root{--paper:#FBF6EE;--light:#F3EBE3;--ink:#0A4A4A;--ink-2:#3B5753;--mute:#5B6F6B;--teal:#147D77;--green:#29A579;--yellow:#EBD75A;--dark:#0B2624;
+--line:rgba(10,74,74,.16);--line-strong:rgba(10,74,74,.42);
+--yes:#1C6B4E;--no:#A1321F;--maybe:#85560A;--yes-bg:#E2EFE6;--no-bg:#F5E1DB;--maybe-bg:#F3E8CC;
+--display:"Fraunces",Georgia,"Times New Roman",serif;--text:"Inter",system-ui,-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;
+--w:1200px;--gutter:clamp(16px,4vw,32px);--r:3px;--ease:cubic-bezier(.2,.7,.2,1);color-scheme:light}
+*,*::before,*::after{box-sizing:border-box}
+*{margin:0;padding:0}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
+body{background:var(--paper);color:var(--ink);font:400 17px/1.6 var(--text);font-feature-settings:"kern","liga","calt";-webkit-font-smoothing:antialiased;overflow-x:hidden;min-height:100vh}
+img,svg{max-width:100%;height:auto;display:block}
+a{color:inherit;text-decoration-color:var(--line-strong);text-underline-offset:.16em;text-decoration-thickness:1px}
+a:hover{text-decoration-color:var(--green)}
+h1,h2,h3{font-family:var(--display);font-variation-settings:"opsz" 72;font-feature-settings:"kern","liga","ss01";font-weight:800;line-height:1.05;letter-spacing:-.02em;text-wrap:balance;color:var(--ink)}
+h1{font-size:clamp(34px,5.4vw,64px);letter-spacing:-.03em}
+h1.detail{font-size:clamp(30px,4.4vw,52px)}
+h2{font-size:clamp(24px,2.6vw,32px)}
+h3{font-size:clamp(20px,2.2vw,24px);line-height:1.15;letter-spacing:-.012em}
+ul,ol{list-style:none}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0}
+em,i.tiv{font-style:italic}
+:focus-visible{outline:2px solid var(--teal);outline-offset:3px}
+[hidden]{display:none!important}
+.sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:-999px;top:8px;background:var(--ink);color:var(--paper);padding:12px 16px;z-index:1400}
+.skip:focus{left:8px}
+.wrap{width:min(100% - 2*var(--gutter),var(--w));margin-inline:auto}
+/* Motive: Punkt, Marker, Label, Sticker */
+.dotw{white-space:nowrap}
+.dotw::after{content:"";display:inline-block;width:.2em;height:.2em;margin-left:.12em;background:var(--green);border-radius:50%;vertical-align:baseline}
+h1 .q{background:linear-gradient(transparent 62%,var(--green) 62%,var(--green) 92%,transparent 92%);padding:0 .06em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.label,.eyebrow{font:600 12px/1.3 var(--text);letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.eyebrow::after,.label.dot::after{content:"";display:inline-block;width:.45rem;height:.45rem;margin-left:.4em;background:var(--green);border-radius:50%}
+.sticker,.badge{display:inline-block;background:var(--yellow);color:var(--ink);font:700 12px/1 var(--text);letter-spacing:.1em;text-transform:uppercase;padding:7px 10px 6px;border-radius:2px;transform:rotate(-2deg)}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+.ic{fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+/* Buttons: eckig, flach, ein Hauptton */
+.btn,.go,.addbtn,.hcopy,.dlbtn,.copybtn,.sharebtn{display:inline-flex;align-items:center;justify-content:center;gap:.5em;min-height:44px;padding:12px 18px;border-radius:var(--r);font:600 14px/1 var(--text);letter-spacing:.02em;text-decoration:none;border:1px solid var(--ink);background:var(--ink);color:var(--paper);cursor:pointer;transition:background .18s var(--ease),color .18s var(--ease),border-color .18s var(--ease)}
+.btn:hover,.go:hover,.addbtn:hover,.hcopy:hover,.dlbtn:hover,.copybtn:hover,.sharebtn:hover{background:var(--teal);border-color:var(--teal);color:#fff}
+.btn--line,.copybtn,.sharebtn{background:transparent;color:var(--ink)}
+.btn--line:hover,.copybtn:hover,.sharebtn:hover{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.btn--light{background:transparent;border-color:var(--light);color:var(--light)}
+.btn--light:hover{background:var(--light);border-color:var(--light);color:var(--dark)}
+.btn--sm{min-height:44px;padding:9px 13px;font-size:13px}
+.copybtn.done,.sharebtn.done,.hcopy.done{background:var(--yes);border-color:var(--yes);color:#fff}
+.btnrow{display:flex;flex-wrap:wrap;gap:10px;margin-top:24px}
+.tl{font-weight:600;text-decoration:underline;text-decoration-color:var(--green);text-decoration-thickness:2px}
+/* Kopf (wie this-is-vegan.com) */
+.site-head{position:relative;z-index:1100;background:var(--light);border-bottom:1px solid var(--line)}
+.head-top{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;padding:35px 0}
+.head-top__left,.head-top__right{display:flex;align-items:center;gap:14px}
+.head-top__right{justify-content:flex-end}
+.social{display:flex;gap:4px}
+.social a{display:grid;place-items:center;width:44px;height:44px;color:var(--ink);border-radius:var(--r)}
+.social a:hover{background:var(--paper)}
+.social svg{width:18px;height:18px}
+.brand{display:flex;flex-direction:column;align-items:center;gap:20px;text-decoration:none}
+.brand img{width:clamp(150px,18vw,220px);height:auto}
+.claim{font:700 13px/1 var(--text);letter-spacing:3px;text-transform:uppercase;color:var(--ink);padding-left:3px}
+.ibtn{display:grid;place-items:center;width:44px;height:44px;border-radius:var(--r);color:var(--ink);-webkit-tap-highlight-color:transparent}
+@media (hover:hover){.ibtn:hover{background:var(--paper)}}
+.ibtn svg{width:20px;height:20px}
+.nav{border-top:1px solid var(--line)}
+.nav__row{display:grid;grid-template-columns:1fr auto;align-items:center}
+.nav ul{display:flex;justify-content:center;gap:clamp(14px,2.4vw,34px);flex-wrap:wrap}
+.nav li a{display:block;padding:16px 0 15px;font:600 13px/1 var(--text);letter-spacing:.12em;text-transform:uppercase;text-decoration:none;border-bottom:2px solid transparent;margin-bottom:-1px}
+.nav li a:hover{border-bottom-color:var(--green)}
+.nav__cta{padding:6px 0}
+.nav__cta .btn{background:transparent;color:var(--ink)}
+.nav__cta .btn:hover{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.menu-toggle{display:none;align-items:center;gap:8px;min-width:44px;min-height:44px;font:600 13px/1 var(--text);letter-spacing:.12em;text-transform:uppercase;color:var(--ink);-webkit-tap-highlight-color:transparent}
+.menu-toggle svg{width:22px;height:22px}
+.search-layer{background:var(--light);border-top:1px solid var(--line)}
+.searchform{display:flex;gap:8px;padding:14px 0}
+.searchform input{flex:1;min-width:0;min-height:44px;padding:12px 14px;border:1px solid var(--ink);border-radius:var(--r);background:#fff;font-size:16px}
+.searchform input:focus,.searchform input:focus-visible{outline:none;box-shadow:inset 0 0 0 1px var(--ink)}
+/* Sticky-Kopf */
+.head-sticky{position:fixed;top:0;left:0;right:0;z-index:1200;background:var(--light);border-bottom:1px solid var(--line);transform:translateY(-105%);transition:transform .28s var(--ease)}
+.head-sticky.is-on{transform:none}
+.head-sticky .wrap{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:70px}
+.head-sticky .brand img{width:170px}
+.head-sticky .menu-toggle{display:inline-flex}
+.head-sticky .head-top__right{display:flex;justify-content:flex-end}
+.head-sticky .hs-tools{font:600 13px/1 var(--text);letter-spacing:.12em;text-transform:uppercase;text-decoration:none;display:inline-flex;align-items:center;min-height:44px}
+/* Bereichszeile: Tools + Breadcrumb */
+.toolstrip{background:var(--paper);border-bottom:1px solid var(--line)}
+.toolstrip .wrap{display:flex;align-items:center;justify-content:space-between;gap:8px 20px;min-height:52px}
+.toolstrip__t{font:800 22px/1 var(--display);font-variation-settings:"opsz" 40;letter-spacing:-.02em;text-decoration:none;display:inline-flex;align-items:center;min-height:44px;flex:none}
+.crumbs{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.crumbs a{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
+.crumbs a:hover{color:var(--teal)}
+.crumbs span{margin:0 5px}
+.crumbs .crumbs__home{margin:0}
+/* Offcanvas (mobil) */
+.offcanvas{position:fixed;inset:0;z-index:1300;background:var(--paper);overflow:auto;transform:translateX(-100%);visibility:hidden;transition:transform .3s var(--ease),visibility 0s .3s;display:flex;flex-direction:column}
+.offcanvas.is-open{transform:none;visibility:visible;transition:transform .3s var(--ease)}
+.offcanvas__bar{display:flex;align-items:center;justify-content:space-between;padding:10px var(--gutter);border-bottom:1px solid var(--line-strong);background:var(--light)}
+.offcanvas__bar img{width:140px}
+.offcanvas__body{padding:8px var(--gutter) 32px}
+.offcanvas a.single{display:flex;align-items:center;min-height:56px;border-bottom:1px solid var(--line);font:800 22px/1 var(--display);font-variation-settings:"opsz" 30;text-decoration:none}
+.offcanvas .oc-h{margin:22px 0 4px;font:700 12px/1.3 var(--text);letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.offcanvas .oc-l a{display:flex;align-items:center;min-height:44px;font-size:16px;text-decoration:none;border-bottom:1px solid var(--line)}
+.offcanvas__cta{display:grid;gap:10px;margin:22px 0}
+.offcanvas .social{justify-content:center;padding-top:10px}
+body.menu-open{overflow:hidden}
+/* Seitenkopf */
+main{display:block}
+.hero{padding:34px 0 6px}
+.hero>*{max-width:100%}
+.eyebrow{display:block;margin-bottom:14px}
+.sub{margin-top:16px;max-width:62ch;font:600 18px/1.45 var(--text);color:var(--ink-2)}
+.sub--hint{margin-top:12px;font:400 15px/1.5 var(--text);color:var(--mute)}
+.hero--tab{padding-top:8px}
+/* Sektionen: Haarlinie + Ueberschrift mit Punkt */
+.section,.listsec{margin-top:44px;padding-top:30px;border-top:1px solid var(--line-strong)}
 .section h2{margin-bottom:14px}
-.section p.lead{font-size:16px;color:var(--ink2);max-width:640px}
-.prose{margin-top:16px;font-size:16px;color:#3a4f4b;max-width:640px}
-.prose+.prose{margin-top:12px}
-.prose a{color:var(--green-deep);font-weight:600;text-decoration:underline;text-decoration-color:rgba(16,96,80,.35)}
-/* tool cards (hub) */
-.toolcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin-top:24px}
-.toolcard{background:#fff;color:var(--ink);border:1px solid var(--cardline);border-radius:20px;padding:24px;box-shadow:0 14px 34px -26px rgba(0,0,0,.4);display:flex;flex-direction:column;gap:9px;text-decoration:none;transition:transform .14s,box-shadow .14s}
-a.toolcard:hover{transform:translateY(-3px);box-shadow:0 22px 44px -26px rgba(0,0,0,.45)}
-.toolcard.soon{background:rgba(248,222,205,.4);border:1px dashed var(--pill);box-shadow:none}
-.toolcard .badge{align-self:flex-start;font-family:'Bricolage Grotesque';font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:5px 11px;border-radius:999px;background:var(--green);color:#fff}
-.toolcard.soon .badge{background:var(--pill);color:#8a7a64}
-.toolcard h3{font-family:var(--serif);font-weight:600;font-size:23px;letter-spacing:-.3px;color:var(--ink)}
-.toolcard p{font-size:14.5px;color:var(--ink2)}
-.toolcard .meta{margin-top:auto;padding-top:8px;font-family:'Bricolage Grotesque';font-size:13px;font-weight:700;color:var(--green-deep)}
-.toolcard.soon .meta{color:#a8957f}
-/* link list */
-.linklist{margin-top:18px;display:grid;gap:10px;max-width:680px}
-.linklist a{display:flex;align-items:center;justify-content:space-between;gap:14px;background:#fff;border:1px solid var(--cardline);border-radius:13px;padding:14px 18px;text-decoration:none;font-weight:600;font-size:15px;color:var(--ink);transition:all .14s}
-.linklist a:hover{transform:translateY(-1px);box-shadow:0 12px 26px -20px rgba(0,0,0,.4)}
-.linklist .arrow{color:var(--green);font-family:'Bricolage Grotesque';font-weight:700}
-.related{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:18px}
-/* CTA = dark panel */
-.cta{margin-top:46px;background:var(--tealdeep);border-radius:26px;padding:34px 38px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:18px;color:var(--cream)}
-.cta h2{color:var(--cream)}
-.cta p{font-size:14.5px;color:var(--peach);opacity:.9;margin-top:4px;max-width:520px}
-.btn{display:inline-block;background:var(--green);color:#fff;font-family:'Bricolage Grotesque';font-weight:700;font-size:15px;padding:14px 24px;border-radius:13px;text-decoration:none;transition:transform .1s,background .15s}
-.btn:hover{transform:translateY(-1px);background:var(--green-deep)}
-/* support block */
-.support{position:relative;background:var(--peach);border-radius:28px;padding:38px 44px;margin-top:54px;overflow:hidden}
-.support h2{color:#7a3f22}
-.support p{color:#8a5638;font-size:15px;max-width:600px;margin-top:10px}
-.slabel{font-family:'Bricolage Grotesque';font-weight:700;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:#a35c33;margin:22px 0 10px}
-.sicons{display:flex;gap:10px;flex-wrap:wrap}
-.sicon{width:46px;height:46px;border-radius:14px;background:#fff;display:flex;align-items:center;justify-content:center;color:var(--ink);text-decoration:none;border:1px solid #f0d6c2;transition:all .14s}
-.sicon:hover{background:var(--green);color:#fff;border-color:var(--green);transform:translateY(-2px)}
-.sicon svg{width:22px;height:22px}
-.amts{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
-.amt{font-family:'Bricolage Grotesque';font-weight:700;font-size:15px;background:#fff;border:1.5px solid #e6c3a8;color:#8a4a2a;padding:11px 18px;border-radius:12px;text-decoration:none;transition:transform .1s}
-.amt:hover{transform:translateY(-1px)}
-.amt.pri{background:var(--green);border-color:var(--green);color:#fff}
-.amt.bmc{background:transparent;border-color:#c98f63}
-/* Stoerer-Leisten */
-.stoerer{display:flex;align-items:center;gap:14px;padding:16px 20px;border-radius:14px;margin:1.6rem auto 0;max-width:728px;text-decoration:none;font-weight:600;font-size:14px;line-height:1.3;transition:opacity .18s}
-.stoerer:hover{opacity:.88}
-.stoerer-deals{background:var(--green);color:#fff}
-.stoerer-spenden{background:var(--teal);color:#fff}
-.stoerer svg{flex-shrink:0;opacity:.9}
-.stoerer strong{display:block;font-size:15.5px;margin-bottom:1px;font-family:'Fraunces',serif}
-.stoerer .sarr{margin-left:auto;flex-shrink:0;opacity:.75;font-size:18px}
-@media(max-width:620px){.stoerer{padding:14px 16px;gap:12px;font-size:13px}.stoerer strong{font-size:14.5px}}
-.amzn{display:inline-flex;align-items:center;gap:7px;font-family:'Bricolage Grotesque';font-weight:700;font-size:13.5px;color:#7a4a1a;background:rgba(229,152,117,.16);border:1px solid rgba(229,152,117,.5);padding:9px 15px;border-radius:11px;text-decoration:none;transition:all .14s}
-.amzn::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--terra)}
-.amzn:hover{background:var(--terra);color:#fff}
-.amzn:hover::before{background:#fff}
-.afbox{margin-top:16px;display:flex;flex-wrap:wrap;gap:9px}
-.afdisc{margin-top:9px;font-size:11.5px;color:#a8957f;line-height:1.45;max-width:560px}
-/* magazine article cards */
-.arts{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
-.artcard{display:flex;gap:15px;background:#fff;border:1px solid var(--cardline);border-radius:18px;overflow:hidden;text-decoration:none;box-shadow:0 12px 28px -22px rgba(0,0,0,.4);transition:transform .14s}
-.artcard:hover{transform:translateY(-2px)}
-.artcard .thumb{flex:none;width:108px;background:var(--peach);background-size:cover;background-position:center}
-.artcard .abody{padding:15px 16px 15px 0}
-.artcard .kk{font-family:'Bricolage Grotesque';font-weight:700;font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--green)}
-.artcard h3{font-family:var(--serif);font-weight:600;font-size:18px;line-height:1.18;margin:5px 0 4px;color:var(--ink)}
-.artcard p{font-size:13px;color:#7a7064}
-.reltools{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:18px}
-.reltool{display:flex;gap:13px;align-items:center;background:#fff;border:1px solid var(--cardline);border-radius:16px;padding:15px;text-decoration:none;box-shadow:0 12px 28px -22px rgba(0,0,0,.4);transition:transform .14s}
-.reltool:hover{transform:translateY(-2px)}
-.reltool .ic{flex:0 0 50px;width:50px;height:50px;border-radius:13px;background:var(--cream);overflow:hidden}
-.reltool .ic img{width:100%;height:100%;object-fit:cover}
-.reltool b{font-family:'Bricolage Grotesque';font-weight:700;font-size:15px;color:var(--ink);display:block;line-height:1.15}
-.reltool small{font-size:12.5px;color:var(--ink2);display:block;margin-top:2px}
-@media(max-width:640px){.reltools{grid-template-columns:1fr}.arts{grid-template-columns:1fr}}
-/* footer */
-footer.site{margin-top:46px;border-top:1px solid var(--line);padding:32px 0 90px}
-.frow{display:flex;flex-wrap:wrap;gap:22px;justify-content:space-between;align-items:center}
-.flogo{height:30px;width:auto}
-.flinks{display:flex;flex-wrap:wrap;gap:18px;font-family:'Bricolage Grotesque';font-weight:500;font-size:14px;color:var(--ink2)}
-.flinks a{text-decoration:none}
-.flinks a:hover{text-decoration:underline;color:var(--ink)}
-.disc{font-size:12.5px;color:#9a9183;max-width:680px;line-height:1.6;margin-top:16px}
-.disc b{color:#7a7264}
-.sources{margin-top:10px;font-size:12px;color:#aaa093;max-width:680px}
-.fbrand{display:none}
-/* share bar (global) */
-.pshare{position:fixed;left:16px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:9px;z-index:40;align-items:center}
-.pshare .sl{writing-mode:vertical-rl;font-family:'Bricolage Grotesque';font-weight:700;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#a8957f;margin-bottom:2px}
-.pshb{width:46px;height:46px;border-radius:50%;background:#fff;border:1px solid var(--cardline);display:flex;align-items:center;justify-content:center;color:var(--ink);text-decoration:none;box-shadow:0 8px 20px -10px rgba(0,0,0,.35);transition:transform .14s,background .14s,color .14s,border-color .14s}
-.pshb:hover{transform:translateY(-2px)}
-.pshb svg{width:21px;height:21px}
-.pshb.wa:hover{background:#25D366;color:#fff;border-color:#25D366}
-.pshb.ml:hover{background:var(--green);color:#fff;border-color:var(--green)}
-.pshb.fb:hover{background:#1877F2;color:#fff;border-color:#1877F2}
-.pshb.cp:hover{background:var(--ink);color:#fff;border-color:var(--ink)}
-.pshb.cp.done{background:var(--green);color:#fff;border-color:var(--green)}
-@media(max-width:1280px){
-.pshare{left:0;right:0;top:auto;bottom:0;transform:none;flex-direction:row;justify-content:center;gap:11px;background:rgba(251,246,238,.95);border-top:1px solid var(--line);padding:9px 12px calc(9px + env(safe-area-inset-bottom))}
-.pshare .sl{writing-mode:horizontal-tb;margin:0 2px 0 0;align-self:center}
-.pshb{width:42px;height:42px;box-shadow:none}
+.lead,.section p.lead{font-size:16px;color:var(--ink-2);max-width:68ch}
+.prose{margin-top:14px;font-size:16px;line-height:1.6;color:var(--ink-2);max-width:68ch}
+.prose b{color:var(--ink)}
+.prose a,.lead a{font-weight:600;text-decoration:underline;text-decoration-color:var(--green);text-decoration-thickness:2px}
+/* Listen: Zeilen mit Haarlinie */
+.listhead{display:flex;align-items:flex-end;justify-content:space-between;gap:16px 24px;flex-wrap:wrap;margin-bottom:10px}
+.listhead p{font-size:15px;color:var(--mute);max-width:52ch;margin-top:8px}
+.filters{display:flex;gap:8px;flex-wrap:wrap}
+.chip,.filt,.seg button,.months button,.htag,.langbtn,.decobtn,.amt{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:10px 14px;border:1px solid var(--line-strong);border-radius:var(--r);background:transparent;color:var(--ink);font:600 13px/1.2 var(--text);text-decoration:none;cursor:pointer;transition:background .16s var(--ease),color .16s var(--ease),border-color .16s var(--ease)}
+.chip:hover,.filt:hover,.seg button:hover,.months button:hover,.htag:hover,.langbtn:hover,.decobtn:hover,.amt:hover{border-color:var(--ink)}
+.filt.active,.seg button.on,.months button.on,.htag.sel,.langbtn.on,.langbtn.active{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.filt .swatch{width:10px;height:10px;border-radius:50%;flex:none;background:var(--mute)}
+.filt.s-yes .swatch{background:var(--yes)}.filt.s-no .swatch{background:var(--no)}.filt.s-maybe .swatch{background:var(--maybe)}
+.filt.active .swatch{box-shadow:0 0 0 2px var(--paper)}
+.grid,.related{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:0 var(--gutter);border-top:1px solid var(--line)}
+.related{margin-top:16px}
+.item{display:flex;gap:12px;align-items:center;min-height:60px;padding:11px 0;border-bottom:1px solid var(--line);text-decoration:none;color:var(--ink)}
+a.item:hover .en{text-decoration:underline;text-decoration-color:var(--green);text-decoration-thickness:2px}
+.item .bar{width:4px;align-self:stretch;flex:none;background:var(--line-strong)}
+.item.yes .bar{background:var(--yes)}.item.no .bar{background:var(--no)}.item.maybe .bar{background:var(--maybe)}
+.item>div{min-width:0;flex:1}
+.item .en{font:700 16px/1.3 var(--text)}
+.item .nm{font-size:13px;line-height:1.35;color:var(--mute);margin-top:1px}
+.item .st{flex:none;margin-left:auto;font:700 11px/1.2 var(--text);letter-spacing:.06em;text-transform:uppercase;text-align:right;white-space:nowrap}
+.item.yes .st{color:var(--yes)}.item.no .st{color:var(--no)}.item.maybe .st{color:var(--maybe)}
+.item.hidden{display:none}
+.empty{grid-column:1/-1;color:var(--mute);padding:22px 0;font-size:15px;display:none}
+.empty.show{display:block}
+.linklist{margin-top:16px;display:grid;max-width:760px;border-top:1px solid var(--line)}
+.linklist a{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:52px;padding:10px 0;border-bottom:1px solid var(--line);text-decoration:none;font-weight:600;font-size:16px}
+.linklist a:hover{text-decoration:underline;text-decoration-color:var(--green);text-decoration-thickness:2px}
+.linklist .arrow{color:var(--teal);flex:none}
+.linklist--grid{max-width:none;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0 var(--gutter)}
+.arrow--back{display:inline-block;transform:rotate(180deg)}
+.detail-link,.more{display:inline-flex;align-items:center;min-height:44px;margin-top:10px;font:600 14px/1.3 var(--text);color:var(--teal);text-decoration:none}
+.detail-link:hover,.more:hover{text-decoration:underline}
+/* CTA-Zeile */
+.cta{margin-top:44px;padding:26px 0;border-top:1px solid var(--ink);border-bottom:1px solid var(--line-strong);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 24px}
+.cta p{font-size:15px;color:var(--ink-2);margin-top:8px;max-width:56ch}
+/* Verwandte Tools + Magazin */
+.reltools{display:grid;grid-template-columns:repeat(3,1fr);gap:0 var(--gutter);border-top:1px solid var(--line)}
+.reltool{display:block;padding:14px 0;border-bottom:1px solid var(--line);text-decoration:none;min-height:60px}
+.reltool b{display:block;font:800 20px/1.15 var(--display);font-variation-settings:"opsz" 40;letter-spacing:-.012em}
+.reltool small{display:block;font-size:14px;color:var(--mute);margin-top:4px}
+.reltool:hover b{text-decoration:underline;text-decoration-color:var(--green);text-decoration-thickness:2px}
+.arts{display:grid;grid-template-columns:1fr 1fr;gap:0 var(--gutter);border-top:1px solid var(--line)}
+.artcard{display:block;padding:16px 0;border-bottom:1px solid var(--line);text-decoration:none}
+.artcard .kk{display:block;font:600 12px/1.3 var(--text);letter-spacing:.12em;text-transform:uppercase;color:var(--mute);margin-bottom:8px}
+.artcard .kk::after{content:"";display:inline-block;width:.45rem;height:.45rem;margin-left:.4em;background:var(--green);border-radius:50%}
+.artcard h3{font-size:20px}
+.artcard:hover h3{text-decoration:underline;text-decoration-color:var(--green);text-decoration-thickness:2px}
+/* Affiliate */
+.amzn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:10px 14px;border:1px solid var(--line-strong);border-radius:var(--r);font:600 13px/1.2 var(--text);text-decoration:none;color:var(--ink)}
+.amzn::after{content:"\\2192"}
+.amzn:hover{border-color:var(--ink)}
+.afbox{margin-top:16px;display:flex;flex-wrap:wrap;gap:8px}
+.afdisc{margin-top:10px;font-size:12px;color:var(--mute);line-height:1.5;max-width:60ch}
+/* Hinweiszeilen + Unterstuetzen */
+.strips{margin-top:52px;border-top:1px solid var(--line-strong);display:grid;grid-template-columns:1fr 1fr;gap:0 var(--gutter)}
+.stoerer{display:flex;align-items:center;gap:14px;min-height:72px;padding:14px 0;border-bottom:1px solid var(--line-strong);text-decoration:none;font-size:14px;line-height:1.35;color:var(--ink-2)}
+.stoerer svg{flex:none;width:22px;height:22px;color:var(--ink)}
+.stoerer strong{display:block;font:800 19px/1.15 var(--display);font-variation-settings:"opsz" 40;color:var(--ink);margin-bottom:3px}
+.stoerer .sarr{margin-left:auto;flex:none;color:var(--teal);font-size:18px}
+.stoerer:hover strong{text-decoration:underline;text-decoration-color:var(--green);text-decoration-thickness:2px}
+.support{position:relative;background:var(--light);border-radius:var(--r);padding:34px 28px 28px;margin-top:44px}
+.support>.sticker{position:absolute;top:-12px;right:22px}
+.support p{color:var(--ink-2);font-size:16px;max-width:64ch;margin-top:12px}
+.slabel{font:700 12px/1.3 var(--text);letter-spacing:.12em;text-transform:uppercase;color:var(--mute);margin:22px 0 10px}
+.sicons{display:flex;gap:6px;flex-wrap:wrap}
+.sicon{width:46px;height:46px;border-radius:var(--r);border:1px solid var(--line-strong);display:grid;place-items:center;color:var(--ink);text-decoration:none}
+.sicon:hover{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.sicon svg{width:20px;height:20px}
+.amts{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.amt.pri{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.amt.pri:hover{background:var(--teal);border-color:var(--teal)}
+.disc{font-size:13px;color:var(--mute);max-width:78ch;line-height:1.6;margin:28px 0 0;padding-top:16px;border-top:1px solid var(--line)}
+.disc b{color:var(--ink-2)}
+main>.wrap{padding-bottom:56px}
+/* Fuss (Dark, wie this-is-vegan.com) */
+.site-foot{background:var(--dark);color:var(--light)}
+.foot-top{padding:48px 0 36px;border-bottom:1px solid rgba(243,235,227,.16)}
+.foot-top .brand{align-items:center;gap:12px;width:max-content}
+.foot-top .brand img{width:200px}
+.foot-top .claim{color:var(--light)}
+.foot-top p{color:rgba(243,235,227,.72);font-size:15px;max-width:44ch;margin-top:1.5rem}
+.foot-cols{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--gutter);padding:34px 0}
+.foot-h{color:var(--green);font:700 12px/1.3 var(--text);letter-spacing:.14em;text-transform:uppercase;margin:0 0 8px}
+.foot-cols li a{display:flex;align-items:center;min-height:44px;font-size:15px;color:var(--light);text-decoration:none;opacity:.86}
+.foot-cols li a:hover{opacity:1;text-decoration:underline}
+.foot-follow{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 0;border-top:1px solid rgba(243,235,227,.16);flex-wrap:wrap}
+.foot-follow .label{color:var(--green)}
+.foot-follow .social a{color:var(--light)}
+.foot-follow .social a:hover{background:rgba(243,235,227,.1)}
+.foot-legal{display:flex;flex-wrap:wrap;gap:0 18px;padding:8px 0 28px;font-size:13px;color:rgba(243,235,227,.7);border-top:1px solid rgba(243,235,227,.16)}
+.foot-legal a,.foot-legal span{color:inherit;text-decoration:none;display:inline-flex;align-items:center;min-height:44px}
+.foot-legal a:hover{color:var(--light)}
+/* Teilen-Leiste */
+.pshare{position:fixed;left:16px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:6px;z-index:40;align-items:center}
+.pshare .sl{writing-mode:vertical-rl;font:700 11px/1 var(--text);letter-spacing:.14em;text-transform:uppercase;color:var(--mute);margin-bottom:4px}
+.pshb{width:44px;height:44px;border-radius:var(--r);background:var(--paper);border:1px solid var(--line-strong);display:grid;place-items:center;color:var(--ink);text-decoration:none;transition:background .16s var(--ease),color .16s var(--ease)}
+.pshb:hover{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.pshb svg{width:20px;height:20px}
+.pshb.cp.done{background:var(--yes);color:#fff;border-color:var(--yes)}
+@media(max-width:1359px){
+.pshare{left:0;right:0;top:auto;bottom:0;transform:none;flex-direction:row;justify-content:center;gap:8px;background:var(--paper);border-top:1px solid var(--line-strong);padding:7px 12px calc(7px + env(safe-area-inset-bottom))}
+.pshare .sl{writing-mode:horizontal-tb;margin:0 6px 0 0;align-self:center}
+.site-foot{padding-bottom:calc(60px + env(safe-area-inset-bottom))}
 }
-/* hero emblem (illustration) */
-.hero-illu{width:130px;height:130px;border-radius:28px;overflow:hidden;background:#fff;margin:0 auto 20px;box-shadow:0 20px 44px -20px rgba(0,0,0,.5);transform:rotate(-3deg);border:1px solid rgba(255,255,255,.6)}
-.hero-illu img{width:100%;height:100%;object-fit:cover;display:block}
-.hero.left .hero-illu{margin-left:0;margin-right:auto}
-/* === Vegan-Ersatz-Finder === */
-.subs{margin-top:18px;display:flex;flex-direction:column;gap:12px}
-.colstack{display:flex;flex-direction:column;gap:12px}
-.optcard{background:#fff;border-radius:14px;padding:15px 17px;border:1px solid var(--cardline)}
-.optcard .sname{font-family:'Bricolage Grotesque';font-weight:700;font-size:17px;color:var(--ink);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
-.optcard .bf{font-family:'Bricolage Grotesque';font-weight:700;font-size:11px;letter-spacing:.03em;text-transform:uppercase;color:var(--green-deep);background:rgba(41,165,121,.13);padding:3px 9px;border-radius:999px}
-.optcard .ratio{margin-top:5px;font-size:14px;color:var(--green-deep);font-weight:600}
-.optcard .nt{margin-top:5px;font-size:14px;color:#3a4f4b}
-.usecards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:18px}
-.usecard{background:#fff;border:1px solid var(--cardline);border-radius:13px;padding:14px 16px}
-.usecard b{font-family:'Bricolage Grotesque';font-weight:700;color:var(--ink);font-size:15px}
-.usecard span{display:block;margin-top:3px;font-size:13px;color:var(--ink2)}
-/* === Nährstoff-Rechner === */
-.calc{background:#fff;color:var(--ink);border:1px solid var(--cardline);border-radius:20px;padding:24px;box-shadow:0 16px 40px -28px rgba(0,0,0,.4);max-width:640px;margin:26px auto 0}
+/* Hilfsklassen (ersetzen Inline-Styles, damit die CSP ohne 'unsafe-inline' auskommt) */
+.u-mt4{margin-top:4px}.u-mt6{margin-top:6px}.u-mt10{margin-top:10px}.u-mt14{margin-top:14px}.u-mt16{margin-top:16px}.u-mt18{margin-top:18px}.u-mt24{margin-top:24px}.u-mb8{margin-bottom:8px}
+.u-row{display:flex;align-items:center;gap:14px}.u-grow{flex:1;min-width:0}.u-hide{display:none}
+@media(max-width:1023px){
+.head-top{grid-template-columns:auto 1fr auto;padding:25px 0}
+.head-top__left .social{display:none}
+.brand{gap:10px}
+.brand img{width:150px}
+.menu-toggle{display:inline-flex}
+.nav{display:none}
+.head-top__right{min-width:44px}
+.foot-cols{grid-template-columns:repeat(2,1fr)}
+.reltools{grid-template-columns:1fr}
+}
+@media(max-width:699px){
+.arts,.strips{grid-template-columns:1fr}
+}
+@media(max-width:599px){
+body{font-size:16px}
+.head-top{padding:22px 0}
+.head-top .claim{display:none}
+.menu-toggle span{display:none}
+.head-top__right [data-search]{visibility:hidden}
+.head-sticky .wrap{height:60px}
+.head-sticky .brand img{width:140px}
+.head-sticky .hs-tools{display:none}
+.crumbs__home{display:none}
+.hero{padding-top:24px}
+.sub{font-size:16px}
+.section,.listsec{margin-top:34px;padding-top:24px}
+.support{padding:30px 18px 22px}
+.foot-cols{gap:20px}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
+@media print{.site-head,.head-sticky,.offcanvas,.toolstrip,.site-foot,.pshare,.strips,.support,.affad,.nlbox,.dealbox,.nlsheet,.nlscrim{display:none!important}}
+""".strip()
+
+# Tool-CSS in Modulen: page() haengt nur an, was die Seite wirklich braucht
+# (Marker = Klassenname im Markup oder im Tool-Skript der Seite).
+CSS_MODULES = [
+    # Suche + Ergebnis-Karte (Checker, Detailseiten)
+    (("search-shell", 'class="card', "verdict", 'class="miss'), """
+.search-shell{margin-top:24px;max-width:600px}
+.search-box{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--ink);border-radius:var(--r);padding:4px 4px 4px 14px}
+.search-box:focus-within{box-shadow:inset 0 0 0 1px var(--ink)}
+.search-box svg{flex:none;color:var(--mute)}
+#q,#pq,#vq{flex:1;min-width:0;min-height:44px;border:0;background:transparent;outline:none;font-size:16px;color:var(--ink);padding:10px 0}
+#q::placeholder,#pq::placeholder,#vq::placeholder{color:var(--mute);opacity:1}
+.chips{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;max-width:760px}
+.chips>span{font-size:13px;color:var(--mute);margin-right:4px}
+#result{margin-top:24px;max-width:640px}
+#result:empty{margin-top:0}
+.result--static{margin-top:22px}
+.card{background:#fff;color:var(--ink);border:1px solid var(--line-strong);border-radius:var(--r);overflow:hidden;text-align:left}
+.verdict{display:flex;align-items:center;gap:14px;padding:16px 20px;color:#fff}
+.verdict.yes{background:var(--yes)}.verdict.no{background:var(--no)}.verdict.maybe{background:var(--maybe)}
+.verdict .mark{width:38px;height:38px;flex:none;border-radius:50%;border:1.5px solid rgba(255,255,255,.75);display:grid;place-items:center;font:700 19px/1 var(--text)}
+.verdict .vtext{font:800 24px/1.1 var(--display);font-variation-settings:"opsz" 40;letter-spacing:-.012em}
+.verdict .vtext small{display:block;font:600 12px/1.3 var(--text);letter-spacing:.1em;text-transform:uppercase;margin-top:5px}
+.card-body{padding:20px 20px 22px}
+.enum{font:800 30px/1.1 var(--display);font-variation-settings:"opsz" 40;letter-spacing:-.02em;color:var(--ink)}
+.enum--sm{font-size:22px}
+.ename{font:600 17px/1.35 var(--text);color:var(--ink-2);margin-top:4px}
+.klasse{display:inline-block;margin-top:12px;font:600 12px/1 var(--text);letter-spacing:.1em;text-transform:uppercase;color:var(--ink);border:1px solid var(--line-strong);padding:6px 8px 5px;border-radius:2px}
+.info{margin-top:14px;font-size:16px;color:var(--ink-2)}
+.note{margin-top:14px;padding:13px 15px;border-radius:var(--r);font-size:15px;line-height:1.5;background:var(--maybe-bg);color:var(--ink);display:flex;gap:10px}
+.note>span:first-child{flex:none;width:22px;height:22px;border-radius:50%;background:var(--maybe);color:#fff;font:700 13px/22px var(--text);text-align:center;margin-top:1px}
+.miss{background:var(--light);color:var(--ink);border-radius:var(--r);padding:22px 20px}
+.miss h3{font-size:21px}
+.miss p{margin-top:8px;color:var(--ink-2);font-size:15px}
+"""),
+    # Hub + Creator-Hub
+    (("toolcards",), """
+.hubtools{margin-top:22px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hubfind{display:flex;align-items:center;gap:10px;flex:1 1 280px;max-width:420px;background:#fff;border:1px solid var(--ink);border-radius:var(--r);padding:0 14px}
+.hubfind:focus-within{box-shadow:inset 0 0 0 1px var(--ink)}
+.hubfind svg{flex:none;width:20px;height:20px;color:var(--mute)}
+.hubfind input{flex:1;min-width:0;min-height:46px;border:0;background:transparent;outline:none;font-size:16px}
+.hubfind input::placeholder{color:var(--mute);opacity:1}
+.hubnone{margin-top:28px;font-size:16px;color:var(--ink-2)}
+.hubsec{margin-top:40px;padding-top:26px;border-top:1px solid var(--line-strong);display:grid;grid-template-columns:4fr 8fr;gap:10px var(--gutter);align-items:start;scroll-margin-top:84px}
+.hubsec__head p{margin-top:12px;font-size:15px;line-height:1.5;color:var(--mute);max-width:34ch}
+.toolcards{display:grid;grid-template-columns:1fr 1fr;gap:0 var(--gutter)}
+.section>.toolcards{margin-top:18px;border-top:1px solid var(--line)}
+.toolcard{position:relative;display:flex;flex-direction:column;gap:7px;padding:16px 0 14px;border-bottom:1px solid var(--line);text-decoration:none;color:var(--ink)}
+.hubsec .toolcard:nth-child(-n+2){padding-top:2px}
+.toolcard h3{font-size:22px}
+.toolcard .badge{font-size:10px;padding:5px 7px 4px;margin-left:8px;vertical-align:.35em;letter-spacing:.08em}
+.toolcard p{font-size:15px;line-height:1.5;color:var(--ink-2);max-width:46ch}
+.toolcard .meta{margin-top:auto;padding-top:4px;font:600 13px/1.3 var(--text);color:var(--teal)}
+a.toolcard:hover h3{text-decoration:underline;text-decoration-color:var(--green);text-decoration-thickness:2px}
+.nlline{margin-top:44px;background:var(--teal);color:#fff;border-radius:var(--r);padding:26px 28px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 28px}
+.nlline h2{color:#fff;font-size:clamp(22px,2.4vw,28px)}
+.nlline p{margin-top:8px;font-size:15px;color:#fff;max-width:54ch}
+.nlline .btn{background:#fff;border-color:#fff;color:var(--ink)}
+.nlline .btn:hover{background:var(--ink);border-color:var(--ink);color:#fff}
+@media(max-width:899px){.hubsec{grid-template-columns:1fr}.hubsec__head p{max-width:60ch}.hubsec .toolcard:nth-child(-n+2){padding-top:16px}.hubsec .toolcards{border-top:1px solid var(--line);margin-top:10px}}
+@media(max-width:599px){.toolcards{grid-template-columns:1fr}.nlline{padding:22px 18px}.hubfind{flex-basis:100%;max-width:none}}
+"""),
+    # Vegan-Ersatz-Finder, Pflanzendrinks
+    (("optcard", "usecard"), """
+.subs,.colstack{margin-top:16px;display:grid;gap:0;max-width:760px;border-top:1px solid var(--line)}
+.optcard{padding:14px 0;border-bottom:1px solid var(--line)}
+.optcard .sname{font:700 17px/1.3 var(--text);color:var(--ink);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.optcard .bf{font:700 11px/1 var(--text);letter-spacing:.08em;text-transform:uppercase;color:var(--ink);background:var(--yellow);padding:5px 7px 4px;border-radius:2px}
+.optcard .bf--soft{background:transparent;border:1px solid var(--line-strong);color:var(--ink-2)}
+.optcard .ratio{margin-top:5px;font-size:15px;color:var(--ink);font-weight:600}
+.optcard .nt{margin-top:5px;font-size:15px;color:var(--ink-2);max-width:68ch}
+.optcard .more{margin-top:4px}
+.usecards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:0 var(--gutter);margin-top:16px;border-top:1px solid var(--line)}
+.usecard{padding:14px 0;border-bottom:1px solid var(--line)}
+.usecard b{font:700 15px/1.3 var(--text);color:var(--ink)}
+.usecard span{display:block;margin-top:3px;font-size:14px;color:var(--mute)}
+"""),
+    # Rechner: Felder, Segmente, Ergebnis-Kacheln
+    (('class="calc', 'class="field', "ncard", "infobox", 'class="seg'), """
+.calc{background:var(--light);border-radius:var(--r);padding:22px;max-width:640px;margin-top:24px;display:grid;gap:18px}
 .calc-grid{display:grid;grid-template-columns:1fr;gap:18px}
 @media(min-width:620px){.calc-grid{grid-template-columns:1fr 1fr}}
-.field{display:grid;gap:8px}
-.field label{font-family:'Bricolage Grotesque';font-weight:700;font-size:14px;color:var(--ink)}
-.field input[type=number],.field select{font-family:'Bricolage Grotesque';font-weight:700;font-size:18px;border:2px solid var(--pill);border-radius:12px;padding:12px 14px;background:#fff;color:var(--ink);width:100%}
-.field input[type=number]:focus,.field select:focus{outline:none;border-color:var(--green)}
+.field{display:grid;gap:8px;align-content:start}
+.field label{font:600 14px/1.3 var(--text);color:var(--ink)}
+.field input[type=number],.field select{min-height:46px;font:600 17px/1.2 var(--text);border:1px solid var(--ink);border-radius:var(--r);padding:10px 12px;background:#fff;color:var(--ink);width:100%}
+.field input[type=number]:focus,.field select:focus{outline:none;box-shadow:inset 0 0 0 1px var(--ink)}
 .seg{display:flex;gap:8px;flex-wrap:wrap}
-.seg button{cursor:pointer;border:2px solid var(--pill);background:#fff;color:var(--ink);font-family:'Bricolage Grotesque';font-weight:600;font-size:14px;padding:10px 15px;border-radius:999px;transition:all .14s}
-.seg button.on{background:var(--green-deep);border-color:var(--green-deep);color:#fff}
-.nresults{display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:12px;margin:24px auto 0;max-width:1080px}
-.ncard{background:#fff;color:var(--ink);border:1px solid var(--cardline);border-radius:16px;padding:18px 20px;text-align:left;display:flex;flex-direction:column;box-shadow:0 12px 30px -26px rgba(0,0,0,.4)}
-.ncard .nlabel{font-family:'Bricolage Grotesque';font-weight:700;font-size:12px;letter-spacing:.05em;text-transform:uppercase;color:var(--green-deep)}
-.ncard .nval{font-family:var(--serif);font-weight:700;font-size:30px;letter-spacing:-.5px;color:var(--ink);line-height:1.05;margin-top:3px}
-.ncard .nunit{font-size:13px;color:#3a4f4b;font-weight:600;margin-top:1px}
-.ncard .nsrc{margin-top:11px;font-size:13px;color:#5f6f67;flex:1}
-.ncard .b2{align-self:flex-start;margin-top:11px;font-family:'Bricolage Grotesque';font-size:11px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;padding:3px 9px;border-radius:999px}
-.b-ess{background:rgba(192,57,43,.13);color:#a02d20}
-.b-opt{background:rgba(41,165,121,.13);color:var(--green-deep)}
-.ncard .more{margin-top:11px;font-family:'Bricolage Grotesque';font-weight:700;font-size:13px;color:var(--green-deep);text-decoration:none}
-.infobox{margin-top:24px;background:#fff;border:1px solid var(--cardline);border-left:3px solid var(--terra);border-radius:12px;padding:16px 18px;font-size:14px;color:#3a4f4b;max-width:1080px}
+.calc .seg button{background:#fff}
+.calc .seg button.on{background:var(--ink)}
+.psort{margin-top:16px}
+.nresults{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:0 var(--gutter);margin-top:26px;border-top:1px solid var(--ink)}
+.ncard{padding:18px 0;border-bottom:1px solid var(--line-strong);display:flex;flex-direction:column;align-items:flex-start}
+.ncard .nlabel{font:600 12px/1.3 var(--text);letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+.ncard .nval{font:700 clamp(30px,3.4vw,40px)/1 var(--display);font-variation-settings:"opsz" 40;letter-spacing:-.03em;color:var(--ink);margin-top:8px}
+.ncard .nunit{font-size:13px;color:var(--ink-2);font-weight:600;margin-top:4px}
+.ncard .nsrc{margin-top:10px;font-size:14px;line-height:1.5;color:var(--ink-2);flex:1}
+.ncard .b2{margin-top:10px;font:700 11px/1 var(--text);letter-spacing:.08em;text-transform:uppercase;padding:5px 7px 4px;border-radius:2px}
+.b-ess{background:var(--no-bg);color:var(--no)}
+.b-opt{background:var(--yes-bg);color:var(--yes)}
+.ncard .more{margin-top:2px}
+.infobox{margin-top:22px;background:var(--light);border-radius:var(--r);padding:16px 18px;font-size:14px;line-height:1.55;color:var(--ink-2);max-width:78ch}
 .infobox b{color:var(--ink)}
-/* === Impact-Rechner === */
-.iunit{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;margin:22px auto 0;max-width:560px}
-.hero.left .iunit{justify-content:flex-start}
-.iunit input{font-family:var(--serif);font-weight:700;font-size:24px;width:120px;text-align:center;border:2px solid var(--cream);border-radius:13px;padding:12px;background:var(--cream);color:var(--ink)}
-.iunit input:focus{outline:none;border-color:var(--green)}
-.stats{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin:30px auto 0;max-width:760px}
-@media(min-width:760px){.stats{grid-template-columns:repeat(4,1fr)}}
-.stat{background:#fff;color:var(--ink);border:1px solid var(--cardline);border-radius:18px;padding:22px 16px;text-align:center;box-shadow:0 14px 34px -28px rgba(0,0,0,.4)}
-.stat .snum{font-family:var(--serif);font-weight:700;font-size:clamp(26px,5vw,40px);letter-spacing:-.5px;line-height:1;color:var(--green-deep)}
-.stat .slabel{font-family:'Bricolage Grotesque';font-weight:700;font-size:14px;margin-top:9px;color:var(--ink)}
-.stat .seq{font-size:12px;color:#5f6f67;margin-top:6px;line-height:1.4}
-/* === Saisonkalender === */
-.months{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin:22px auto 0;max-width:640px}
-.months button{cursor:pointer;border:1.5px solid var(--pill);background:#fff;color:var(--ink);font-family:'Bricolage Grotesque';font-weight:600;font-size:13px;padding:8px 13px;border-radius:999px;transition:all .14s}
-.months button:hover{border-color:var(--green)}
-.months button.on{background:var(--ink);color:var(--cream);border-color:var(--ink)}
-.subhead{font-family:var(--serif);font-weight:600;font-size:20px;margin:30px 0 12px;color:var(--ink);display:flex;align-items:center;gap:9px}
+"""),
+    # Impact-Rechner
+    (("iunit", 'class="stat'), """
+.iunit{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:22px}
+.iunit input{font:700 26px/1 var(--display);font-variation-settings:"opsz" 40;width:130px;min-height:52px;text-align:center;border:1px solid var(--ink);border-radius:var(--r);padding:8px 10px;background:#fff;color:var(--ink)}
+.iunit input:focus{outline:none;box-shadow:inset 0 0 0 1px var(--ink)}
+.stats{display:grid;grid-template-columns:repeat(2,1fr);margin-top:28px;border-top:1px solid var(--ink);border-bottom:1px solid var(--line-strong)}
+.stat{padding:20px 16px 20px 0;border-right:1px solid var(--line-strong)}
+.stat:nth-child(2n){border-right:0;padding-left:16px}
+.stat:nth-child(n+3){border-top:1px solid var(--line-strong)}
+@media(min-width:860px){.stats{grid-template-columns:repeat(4,1fr)}.stat,.stat:nth-child(2n){border-right:1px solid var(--line-strong);padding:20px 18px 20px 0}.stat+.stat{padding-left:18px}.stat:last-child{border-right:0}.stat:nth-child(n+3){border-top:0}}
+.stat .snum{font:700 clamp(28px,3.6vw,46px)/1 var(--display);font-variation-settings:"opsz" 40;letter-spacing:-.03em;color:var(--ink);overflow-wrap:anywhere}
+.stat .slabel{font:600 12px/1.3 var(--text);letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin:8px 0 0}
+.stat .seq{font-size:13px;color:var(--ink-2);margin-top:6px;line-height:1.4}
+"""),
+    # Saisonkalender, Pflanzendrinks (Monats-/Zweck-Leiste)
+    (('class="months', "subhead"), """
+.months{display:flex;gap:8px;flex-wrap:wrap;margin-top:22px;max-width:760px}
+.subhead{font:800 20px/1.2 var(--display);font-variation-settings:"opsz" 40;margin:28px 0 10px;color:var(--ink);display:flex;align-items:center;gap:10px}
 .subhead .swatch{width:10px;height:10px;border-radius:50%;background:var(--yes)}
-.subhead.lager .swatch{background:var(--maybe)}
-/* === Protein-Tabelle + Meal === */
-.psort{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:16px auto 0}
-.ptable{margin:10px auto 0;display:flex;flex-direction:column;max-width:720px;background:#fff;border:1px solid var(--cardline);border-radius:16px;padding:6px 18px;box-shadow:0 14px 34px -28px rgba(0,0,0,.4)}
-.prow{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 4px;border-bottom:1px solid var(--line)}
-.prow:last-child{border-bottom:0}
-.prow .pname{font-family:'Bricolage Grotesque';font-weight:700;font-size:16px;color:var(--ink)}
-.prow .pcat{font-size:12px;color:#8a8073;margin-top:1px}
-.prow .pval{font-family:var(--serif);font-weight:700;font-size:22px;letter-spacing:-.5px;color:var(--green-deep);white-space:nowrap}
-.prow .pval small{font-size:11px;font-weight:600;color:#8a8073;font-family:'Bricolage Grotesque'}
-.prow.top .pval{color:var(--green)}
-.prow.tier .pval{color:#c0392b}
-.prow.pflanz .pval{color:var(--green-deep)}
-.addbtn{margin-top:4px;border:0;cursor:pointer;background:var(--green-deep);color:#fff;font-family:'Bricolage Grotesque';font-weight:700;font-size:15px;padding:13px 22px;border-radius:13px;width:100%;transition:transform .1s}
-.addbtn:active{transform:scale(.98)}
-.rm{flex:none;width:30px;height:30px;border-radius:50%;border:0;background:rgba(192,57,43,.1);color:#a02d20;font-size:18px;cursor:pointer;line-height:1}
-.mealsum{background:#fff;color:var(--ink);border:1px solid var(--cardline);border-radius:16px;padding:22px;text-align:center;margin:16px auto 0;max-width:720px}
-.mealsum .big{font-family:var(--serif);font-weight:700;font-size:40px;color:var(--green-deep);letter-spacing:-.5px;line-height:1}
-.mealsum .pct{font-size:14px;color:#5f6f67;margin-top:5px}
-/* === Schriftarten-Generator === */
-.fontinput{width:100%;max-width:640px;margin:26px auto 0;display:block;font-family:'Bricolage Grotesque';font-size:18px;border:2px solid var(--pill);border-radius:16px;padding:16px;background:#fff;color:var(--ink);resize:vertical;min-height:84px}
-.fontinput:focus{outline:none;border-color:var(--green)}
-.fontlist{margin:20px auto 0;display:flex;flex-direction:column;gap:10px;max-width:720px}
-.fontrow{display:flex;align-items:center;justify-content:space-between;gap:14px;background:#fff;border:1px solid var(--cardline);color:var(--ink);border-radius:14px;padding:12px 16px}
-.fontrow .flabel{display:block;font-family:'Bricolage Grotesque';font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--green-deep);margin-bottom:3px}
-.fontrow .fout{font-size:18px;word-break:break-word;line-height:1.45;color:var(--ink)}
-.copybtn{flex:none;border:0;cursor:pointer;background:var(--ink);color:var(--cream);font-family:'Bricolage Grotesque';font-weight:700;font-size:13px;padding:9px 14px;border-radius:10px;transition:background .15s}
-.copybtn:hover{background:var(--green-deep)}
-.copybtn.done{background:var(--green)}
-.decogrid{display:flex;flex-wrap:wrap;gap:8px;max-width:720px;margin:14px auto 0;justify-content:center}
-.decobtn{cursor:pointer;border:1.5px solid var(--pill);background:#fff;color:var(--ink);font-size:18px;padding:8px 13px;border-radius:11px;transition:all .14s}
-.decobtn:hover{background:var(--ink);color:var(--cream);border-color:var(--ink)}
-/* === Bild freistellen === */
-.drop{max-width:560px;margin:26px auto 0;border:2px dashed var(--pill);border-radius:20px;padding:40px 24px;text-align:center;cursor:pointer;transition:all .15s;background:#fff}
-.drop:hover,.drop.over{border-color:var(--green);background:rgba(41,165,121,.06)}
-.drop .di{font-family:'Bricolage Grotesque';font-weight:700;font-size:19px;color:var(--ink)}
-.drop .ds{font-size:14px;color:var(--ink2);margin-top:6px}
-.bgstatus{max-width:560px;margin:14px auto 0;text-align:center;font-size:14px;color:var(--ink2);min-height:20px}
-.bgbarwrap{max-width:560px;margin:12px auto 0;height:8px;background:var(--cream);border-radius:999px;overflow:hidden;display:none}
+.subhead .swatch--b,.subhead.lager .swatch{background:var(--maybe)}
+"""),
+    # Protein-Tabelle, CO2, Mahlzeit
+    (("ptable", "mealsum", 'class="prow'), """
+.ptable{margin-top:12px;display:flex;flex-direction:column;max-width:760px;border-top:1px solid var(--ink)}
+.prow{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:60px;padding:11px 0;border-bottom:1px solid var(--line)}
+.prow .pname{font:700 16px/1.3 var(--text);color:var(--ink)}
+.prow .pcat{font-size:13px;color:var(--mute);margin-top:1px}
+.prow .pval{font:700 24px/1 var(--display);font-variation-settings:"opsz" 40;letter-spacing:-.02em;color:var(--ink);white-space:nowrap}
+.prow .pval small{font:600 11px/1 var(--text);letter-spacing:.04em;color:var(--mute)}
+.prow.top .pname::after{content:"Top 3";margin-left:8px;font:700 10px/1 var(--text);letter-spacing:.08em;text-transform:uppercase;background:var(--yellow);padding:4px 6px 3px;border-radius:2px;vertical-align:.15em}
+.prow.tier .pval,.prow.tier .pcat{color:var(--no)}
+.prow.pflanz .pval,.prow.pflanz .pcat{color:var(--yes)}
+.addbtn{width:100%}
+.rm{flex:none;width:44px;height:44px;border-radius:var(--r);border:1px solid var(--line-strong);color:var(--no);font-size:20px;line-height:1}
+.rm:hover{background:var(--no);border-color:var(--no);color:#fff}
+.mealsum{border-top:1px solid var(--ink);border-bottom:1px solid var(--line-strong);padding:18px 0;margin-top:22px;max-width:760px}
+.mealsum .big{font:700 clamp(32px,3.6vw,46px)/1 var(--display);font-variation-settings:"opsz" 40;letter-spacing:-.03em;color:var(--ink)}
+.mealsum .pct{font-size:14px;color:var(--ink-2);margin-top:8px}
+"""),
+    # Schriftarten-Generator
+    (("fontinput", "fontrow"), """
+.fontinput{width:100%;max-width:760px;margin-top:24px;display:block;font-size:18px;border:1px solid var(--ink);border-radius:var(--r);padding:14px;background:#fff;color:var(--ink);resize:vertical;min-height:88px}
+.fontinput:focus{outline:none;box-shadow:inset 0 0 0 1px var(--ink)}
+.fontlist{margin-top:18px;display:flex;flex-direction:column;max-width:760px;border-top:1px solid var(--line)}
+.fontrow{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:60px;padding:10px 0;border-bottom:1px solid var(--line)}
+.fontrow .flabel{display:block;font:600 11px/1.3 var(--text);letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin-bottom:3px}
+.fontrow .fout{font-size:18px;overflow-wrap:anywhere;line-height:1.45;color:var(--ink)}
+.copybtn{flex:none;padding:10px 14px;font-size:13px}
+.decogrid{display:flex;flex-wrap:wrap;gap:8px;max-width:760px;margin-top:14px}
+.decobtn{font-size:18px;min-width:44px;justify-content:center}
+"""),
+    # Bild freistellen
+    (('class="drop',), """
+.drop{max-width:640px;margin-top:24px;border:1px dashed var(--line-strong);border-radius:var(--r);padding:40px 24px;text-align:center;cursor:pointer;background:#fff;transition:border-color .16s var(--ease),background .16s var(--ease)}
+.drop:hover,.drop.over{border-color:var(--ink);border-style:solid;background:var(--light)}
+.drop .di{font:800 22px/1.2 var(--display);font-variation-settings:"opsz" 40;color:var(--ink)}
+.drop .ds{font-size:14px;color:var(--mute);margin-top:8px}
+.bgstatus{max-width:640px;margin-top:14px;font-size:14px;color:var(--ink-2);min-height:22px}
+.bgbarwrap{max-width:640px;margin-top:12px;height:6px;background:var(--light);border-radius:2px;overflow:hidden;display:none}
 .bgbar{height:100%;width:5%;background:var(--green);transition:width .3s}
-.bgresult{max-width:560px;margin:20px auto 0;display:none;text-align:center}
-.checker{border-radius:16px;padding:14px;background-image:linear-gradient(45deg,#d8d8d8 25%,transparent 25%),linear-gradient(-45deg,#d8d8d8 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#d8d8d8 75%),linear-gradient(-45deg,transparent 75%,#d8d8d8 75%);background-size:22px 22px;background-position:0 0,0 11px,11px -11px,-11px 0;background-color:#fff}
-.checker img{max-width:100%;border-radius:8px;display:block;margin:0 auto}
-.bgswatches{display:flex;gap:10px;justify-content:center;margin-top:16px;flex-wrap:wrap}
-.sw{width:36px;height:36px;border-radius:10px;cursor:pointer;border:2px solid var(--pill);padding:0;transition:border-color .14s}
-.sw.on{border-color:var(--ink)}
+.bgresult{max-width:640px;margin-top:20px;display:none}
+.checker{border:1px solid var(--line-strong);border-radius:var(--r);padding:14px;background-image:linear-gradient(45deg,#d8d8d8 25%,transparent 25%),linear-gradient(-45deg,#d8d8d8 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#d8d8d8 75%),linear-gradient(-45deg,transparent 75%,#d8d8d8 75%);background-size:22px 22px;background-position:0 0,0 11px,11px -11px,-11px 0;background-color:#fff}
+.checker img{max-width:100%;display:block;margin:0 auto}
+.bgswatches{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+.sw{width:44px;height:44px;border-radius:var(--r);cursor:pointer;border:1px solid var(--line-strong);padding:0}
+.sw.on{border:2px solid var(--ink);box-shadow:inset 0 0 0 2px var(--paper)}
 .sw.t{background-image:linear-gradient(45deg,#ccc 25%,transparent 25%),linear-gradient(-45deg,#ccc 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#ccc 75%),linear-gradient(-45deg,transparent 75%,#ccc 75%);background-size:12px 12px;background-position:0 0,0 6px,6px -6px,-6px 0;background-color:#fff}
-.dlbtn{display:inline-block;margin-top:18px;background:var(--green);color:#fff;font-family:'Bricolage Grotesque';font-weight:700;font-size:15px;padding:13px 24px;border-radius:13px;text-decoration:none;transition:transform .1s}
-.dlbtn:active{transform:scale(.98)}
-.hdtoggle{display:flex;align-items:center;gap:9px;justify-content:center;max-width:560px;margin:14px auto 0;font-size:14px;color:var(--ink2);cursor:pointer}
-.hdtoggle input{width:17px;height:17px;accent-color:var(--green)}
-/* === Veganizer === */
-.kcard{background:#fff;color:var(--ink);border:1px solid var(--cardline);border-radius:20px;padding:24px;max-width:640px;margin:24px auto 0;text-align:left;box-shadow:0 18px 44px -28px rgba(0,0,0,.4);animation:pop .28s cubic-bezier(.2,.9,.3,1.2)}
-.ktitle{font-family:var(--serif);font-weight:600;font-size:20px;color:var(--green-deep);margin-bottom:12px}
-.kkonter{font-size:17px;line-height:1.5;color:var(--ink)}
-.kfakt{margin-top:14px;font-size:14px;color:#3a4f4b;background:var(--cream);border-radius:11px;padding:12px 14px}
-.kfakt .kq{display:block;margin-top:5px;font-size:12px;color:#7a7064}
-.kstudie{display:inline-block;margin-top:8px;font-size:12px;font-weight:700;color:var(--green-deep);text-decoration:none;border-bottom:1px solid rgba(16,96,80,.35)}
-.kstudie:hover{border-color:var(--green-deep)}
+.sw-w{background:#fff}.sw-p{background:#0a4a4a}.sw-g{background:#29a579}.sw-s{background:#f8decd}
+.dlbtn{margin-top:18px}
+.hdtoggle{display:flex;align-items:center;gap:10px;max-width:640px;min-height:44px;margin-top:12px;font-size:14px;color:var(--ink-2);cursor:pointer}
+.hdtoggle input{width:20px;height:20px;accent-color:var(--ink);flex:none}
+"""),
+    # Veganizer, Quiz, Teilen
+    (("kcard", "qopt", "sharebar", "vcardimg", 'class="dlbtn'), """
+.kcard{background:#fff;color:var(--ink);border:1px solid var(--line-strong);border-radius:var(--r);padding:22px;max-width:680px;margin-top:22px;text-align:left}
+.ktitle{font:800 22px/1.2 var(--display);font-variation-settings:"opsz" 40;color:var(--ink);margin-bottom:12px}
+.kkonter{font-size:17px;line-height:1.55;color:var(--ink)}
+.kfakt{margin-top:14px;font-size:15px;line-height:1.55;color:var(--ink-2);background:var(--light);border-radius:var(--r);padding:14px 16px}
+.kfakt b{color:var(--ink)}
+.kfakt .kq{display:block;margin-top:6px;font-size:13px;color:var(--mute)}
+.kstudie{display:inline-flex;align-items:center;min-height:44px;font-size:13px;font-weight:600;color:var(--ink);text-decoration:underline;text-decoration-color:var(--green);text-decoration-thickness:2px}
 .klinks{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
-.klinks a{font-family:'Bricolage Grotesque';font-weight:600;font-size:13px;color:var(--green-deep);background:rgba(41,165,121,.12);padding:7px 12px;border-radius:999px;text-decoration:none}
+.klinks a{display:inline-flex;align-items:center;min-height:44px;padding:10px 14px;border:1px solid var(--line-strong);border-radius:var(--r);font:600 13px/1.2 var(--text);color:var(--ink);text-decoration:none}
+.klinks a:hover{border-color:var(--ink)}
 .sharebar{display:flex;gap:8px;flex-wrap:wrap;margin-top:16px}
-.sharebtn{cursor:pointer;border:0;font-family:'Bricolage Grotesque';font-weight:700;font-size:13px;padding:10px 16px;border-radius:11px;text-decoration:none;background:var(--ink);color:var(--cream);transition:background .15s}
-.sharebtn:hover{background:var(--green-deep)}
-.sharebtn.done{background:var(--green)}
-.ctaline{margin-top:16px;font-size:14px;color:#3a4f4b}
-.ctaline a{color:var(--green-deep);font-weight:700;text-decoration:none}
-.qprog{font-size:13px;color:var(--ink2);margin-bottom:10px;text-align:center}
-.qfrage{font-family:var(--serif);font-weight:600;font-size:22px;color:var(--ink);margin-bottom:16px;text-align:center;line-height:1.25}
-.qopts{display:flex;flex-direction:column;gap:10px;max-width:640px;margin:0 auto}
-.qopt{cursor:pointer;text-align:left;border:1px solid var(--cardline);background:#fff;color:var(--ink);font-family:'Bricolage Grotesque';font-weight:500;font-size:15px;padding:14px 16px;border-radius:13px;transition:all .14s;line-height:1.45}
-.qopt:hover:not(:disabled){border-color:var(--green)}
-.qopt.good{background:rgba(42,157,111,.14);border-color:var(--yes)}
-.qopt.bad{background:rgba(192,57,43,.1);border-color:var(--no)}
-.qopt.dim{opacity:.5}
-.qfb{margin:14px auto 0;max-width:640px;font-size:15px;color:#3a4f4b;background:var(--cream);border-left:3px solid var(--terra);border-radius:11px;padding:12px 14px}
+.ctaline{margin-top:14px;font-size:14px;color:var(--ink-2)}
+.ctaline a{font-weight:600;text-decoration:underline;text-decoration-color:var(--green);text-decoration-thickness:2px}
+.qbox{max-width:680px}
+.qprog{font:600 12px/1.3 var(--text);letter-spacing:.1em;text-transform:uppercase;color:var(--mute);margin-bottom:12px}
+.qfrage{font:800 24px/1.2 var(--display);font-variation-settings:"opsz" 40;color:var(--ink);margin-bottom:16px;max-width:680px}
+.qopts{display:flex;flex-direction:column;gap:8px;max-width:680px}
+.qopt{cursor:pointer;text-align:left;border:1px solid var(--line-strong);background:#fff;color:var(--ink);font:400 16px/1.45 var(--text);min-height:48px;padding:12px 14px;border-radius:var(--r)}
+.qopt:hover:not(:disabled){border-color:var(--ink)}
+.qopt.good{background:var(--yes-bg);border-color:var(--yes)}
+.qopt.good::after{content:" \\2713  richtig";font-weight:700;color:var(--yes);white-space:nowrap}
+.qopt.bad{background:var(--no-bg);border-color:var(--no)}
+.qopt.bad::after{content:" \\2715  falsch";font-weight:700;color:var(--no);white-space:nowrap}
+.qopt.dim{color:var(--mute)}
+.qfb{margin-top:14px;max-width:680px;font-size:15px;line-height:1.55;color:var(--ink);background:var(--light);border-radius:var(--r);padding:14px 16px}
 .qfb:empty{display:none}
-#qnext{margin-top:16px;text-align:center}
-.qdone{font-family:'Bricolage Grotesque';font-weight:700;color:var(--ink);font-size:17px}
-.qdone .btn{margin-left:10px}
-.vcardimg{display:block;max-width:340px;width:100%;height:auto;margin:18px auto 0;border-radius:18px;box-shadow:0 18px 44px -24px rgba(0,0,0,.5)}
-/* === Hashtag-Helfer === */
-.htags{display:flex;flex-wrap:wrap;gap:8px;max-width:760px;margin:22px auto 0;justify-content:center}
-.htag{cursor:pointer;border:1.5px solid var(--pill);background:#fff;color:var(--ink);font-family:'Bricolage Grotesque';font-weight:600;font-size:14px;padding:8px 13px;border-radius:999px;transition:all .12s}
-.htag:hover{border-color:var(--green)}
-.htag.sel{background:var(--ink);color:var(--cream);border-color:var(--ink)}
-.hcopybar{text-align:center;margin-top:22px}
-.hcopy{cursor:pointer;border:0;background:var(--green-deep);color:#fff;font-family:'Bricolage Grotesque';font-weight:700;font-size:15px;padding:13px 26px;border-radius:13px;transition:background .15s}
-.hcopy:hover{background:var(--green)}
-.hcopy.done{background:var(--green)}
-@media(max-width:620px){.hero{padding:30px 24px}.go{padding:13px 16px}.listhead{align-items:flex-start}.support{padding:30px 24px}.cta{padding:28px 24px}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-""".strip()
+#qnext{margin-top:16px}
+.qdone{font:700 17px/1.4 var(--text);color:var(--ink);display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.vcardimg{display:block;max-width:340px;width:100%;height:auto;margin-top:18px;border:1px solid var(--line-strong);border-radius:var(--r)}
+.vcardimg--sm{max-width:300px}
+"""),
+    # Hashtag-Helfer
+    (("htags",), """
+.htags{display:flex;flex-wrap:wrap;gap:8px;max-width:860px;margin-top:22px}
+.hcopybar{margin-top:22px}
+"""),
+]
+
 # Unterordner-Build (/tools): Font-Pfade im CSS mitziehen
 CSS = CSS.replace("url(/fonts/", "url(" + url("/fonts/x.woff2")[:-len("x.woff2")])
 
@@ -503,6 +651,7 @@ CSS = CSS.replace("url(/fonts/", "url(" + url("/fonts/x.woff2")[:-len("x.woff2")
 # ---------------------------------------------------------------- JS (Checker)
 
 CHECKER_JS = r"""
+const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const DATA = __DATA__;
 const LABEL = {
   yes:{t:"Vegan", s:"Pflanzlich, mineralisch oder synthetisch", icon:"✓"},
@@ -534,15 +683,15 @@ function render(item){
   const L = LABEL[item.s];
   r.innerHTML =
     '<div class="card">'+
-      '<div class="verdict '+item.s+'"><div class="mark">'+L.icon+'</div>'+
-      '<div class="vtext">'+L.t+'<small>'+L.s+'</small></div></div>'+
+      '<div class="verdict '+E(item.s)+'"><div class="mark">'+E(L.icon)+'</div>'+
+      '<div class="vtext">'+E(L.t)+'<small>'+E(L.s)+'</small></div></div>'+
       '<div class="card-body">'+
-        '<div class="enum">'+item.n+'</div>'+
-        '<div class="ename">'+item.name+'</div>'+
-        '<span class="klasse">'+item.k+'</span>'+
-        '<p class="info">'+item.info+'</p>'+
-        (item.note ? '<div class="note"><span>!</span><span><b>Gut zu wissen:</b> '+item.note+'</span></div>' : '')+
-        '<a class="detail-link" href="'+item.u+'">Alle Details zu '+item.n+' →</a>'+
+        '<div class="enum">'+E(item.n)+'</div>'+
+        '<div class="ename">'+E(item.name)+'</div>'+
+        '<span class="klasse">'+E(item.k)+'</span>'+
+        '<p class="info">'+E(item.info)+'</p>'+
+        (item.note ? '<div class="note"><span>!</span><span><b>Gut zu wissen:</b> '+E(item.note)+'</span></div>' : '')+
+        '<a class="detail-link" href="'+E(item.u)+'">Alle Details zu '+E(item.n)+' →</a>'+
       '</div></div>';
 }
 function search(){
@@ -578,6 +727,7 @@ document.querySelectorAll(".filt").forEach(f => f.addEventListener("click", () =
 # ---------------------------------------------------------------- JS (Ersatz-Finder)
 
 ERSATZ_JS = r"""
+const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const DATA = __DATA__;
 const norm = s => s.toLowerCase().replace(/\s+/g,"").replace(/[^a-z0-9äöüß]/g,"");
 function find(query){
@@ -599,14 +749,14 @@ function render(item){
     return;
   }
   const subs = item.subs.map(s =>
-    '<div class="optcard"><div class="sname">'+s.name+(s.bf?'<span class="bf">'+s.bf+'</span>':'')+'</div>'+
-    '<div class="ratio">'+s.ratio+'</div>'+(s.nt?'<div class="nt">'+s.nt+'</div>':'')+'</div>').join("");
+    '<div class="optcard"><div class="sname">'+E(s.name)+(s.bf?'<span class="bf">'+E(s.bf)+'</span>':'')+'</div>'+
+    '<div class="ratio">'+E(s.ratio)+'</div>'+(s.nt?'<div class="nt">'+E(s.nt)+'</div>':'')+'</div>').join("");
   r.innerHTML =
     '<div class="card"><div class="card-body">'+
-      '<div class="enum">'+item.name+' vegan ersetzen</div>'+
-      (item.intro?'<p class="info">'+item.intro+'</p>':'')+
+      '<div class="enum">'+E(item.name)+' vegan ersetzen</div>'+
+      (item.intro?'<p class="info">'+E(item.intro)+'</p>':'')+
       '<div class="subs">'+subs+'</div>'+
-      '<a class="detail-link" href="'+item.u+'">Alle Details und Tipps zu '+item.name+' →</a>'+
+      '<a class="detail-link" href="'+E(item.u)+'">Alle Details und Tipps zu '+E(item.name)+' →</a>'+
     '</div></div>';
 }
 function search(){
@@ -630,6 +780,7 @@ document.querySelectorAll(".chip").forEach(c => c.addEventListener("click", () =
 # ---------------------------------------------------------------- JS (Nährstoff-Rechner)
 
 NAEHR_JS = r"""
+const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const N = __DATA__;
 let weight = 70, sex = 'f', act = 'active';
 function proteinRange(){
@@ -648,10 +799,10 @@ function badge(n){
 }
 function render(){
   document.getElementById('nresults').innerHTML = N.map(n =>
-    '<div class="ncard"><div class="nlabel">'+n.name+'</div>'+
-    '<div class="nval">'+targetFor(n)+'</div><div class="nunit">'+n.unit+'</div>'+
-    '<div class="nsrc">'+n.cover+'</div>'+badge(n)+
-    '<a class="more" href="'+n.u+'">So deckst du es →</a></div>').join('');
+    '<div class="ncard"><div class="nlabel">'+E(n.name)+'</div>'+
+    '<div class="nval">'+E(targetFor(n))+'</div><div class="nunit">'+E(n.unit)+'</div>'+
+    '<div class="nsrc">'+E(n.cover)+'</div>'+badge(n)+
+    '<a class="more" href="'+E(n.u)+'">So deckst du es →</a></div>').join('');
 }
 const w = document.getElementById('w');
 if(w){ w.addEventListener('input', () => { const v = parseFloat(w.value); if(v>0 && v<400){ weight = v; render(); } }); }
@@ -693,6 +844,7 @@ render();
 # ---------------------------------------------------------------- JS (Lebensmittel-Checker)
 
 FOOD_JS = r"""
+const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const DATA = __DATA__;
 const L = {
   yes:{t:"In der Regel vegan", s:"meist ohne Tierisches", i:"✓"},
@@ -718,12 +870,12 @@ function render(item){
   }
   const x = L[item.s];
   r.innerHTML =
-    '<div class="card"><div class="verdict '+item.s+'"><div class="mark">'+x.i+'</div>'+
-    '<div class="vtext">'+x.t+'<small>'+x.s+'</small></div></div>'+
-    '<div class="card-body"><div class="enum">'+item.name+'</div>'+
-    '<span class="klasse">'+item.cat+'</span><p class="info">'+item.info+'</p>'+
-    (item.note ? '<div class="note"><span>!</span><span><b>Achte drauf:</b> '+item.note+'</span></div>' : '')+
-    '<a class="detail-link" href="'+item.u+'">Ist '+item.name+' vegan? Alle Details →</a></div></div>';
+    '<div class="card"><div class="verdict '+E(item.s)+'"><div class="mark">'+E(x.i)+'</div>'+
+    '<div class="vtext">'+E(x.t)+'<small>'+E(x.s)+'</small></div></div>'+
+    '<div class="card-body"><div class="enum">'+E(item.name)+'</div>'+
+    '<span class="klasse">'+E(item.cat)+'</span><p class="info">'+E(item.info)+'</p>'+
+    (item.note ? '<div class="note"><span>!</span><span><b>Achte drauf:</b> '+E(item.note)+'</span></div>' : '')+
+    '<a class="detail-link" href="'+E(item.u)+'">Ist '+E(item.name)+' vegan? Alle Details →</a></div></div>';
 }
 function search(){
   const v = document.getElementById("q").value;
@@ -758,15 +910,16 @@ document.querySelectorAll(".filt").forEach(f => f.addEventListener("click", () =
 # ---------------------------------------------------------------- JS (Saisonkalender)
 
 SAISON_JS = r"""
+const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const D = __DATA__;
 const MO = ["Januar","Februar","März","April","Mai","Juni","Juli","August","September","Oktober","November","Dezember"];
 let m = (new Date()).getMonth() + 1;
 function cards(arr){
-  if(!arr.length) return '<div class="empty" style="display:block">In diesem Monat ist regional nichts dabei.</div>';
+  if(!arr.length) return '<div class="empty show">In diesem Monat ist regional nichts dabei.</div>';
   return arr.map(d => {
     const lager = !d.f.includes(m) && d.l.includes(m);
     return '<div class="item '+(lager?'maybe':'yes')+'"><span class="bar"></span><div>'+
-      '<div class="en">'+d.name+'</div><div class="nm">'+(lager?'aus dem Lager':'Freiland')+'</div></div></div>';
+      '<div class="en">'+E(d.name)+'</div><div class="nm">'+(lager?'aus dem Lager':'Freiland')+'</div></div></div>';
   }).join('');
 }
 function render(){
@@ -783,6 +936,7 @@ render();
 # ---------------------------------------------------------------- JS (Pflanzendrink-Vergleich)
 
 PFLANZ_JS = r"""
+const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const D = __DATA__, U = __UC__;
 let uc = "kaffee";
 function statline(d){ return d.protein+' g Protein · '+d.kcal+' kcal pro 100 ml'+(d.barista?' · Barista-tauglich':''); }
@@ -796,10 +950,10 @@ function render(){
     const top = d.r[uc]===max;
     const lvl = d.r[uc]===3?'top geeignet':(d.r[uc]===2?'gut geeignet':'weniger geeignet');
     const badge = top ? '<span class="bf">Top-Wahl</span>'
-      : '<span class="bf" style="background:rgba(20,125,119,.12);color:var(--teal)">'+lvl+'</span>';
-    return '<div class="optcard"><div class="sname">'+d.name+badge+'</div>'+
-      '<div class="ratio">'+statline(d)+'</div><div class="nt">'+d.reason+'</div>'+
-      '<a class="more" href="'+d.u+'" style="display:inline-block;margin-top:9px;font-family:Gabarito;font-weight:700;font-size:13px;color:var(--green-deep);text-decoration:none">Mehr zu '+d.name+' →</a></div>';
+      : '<span class="bf bf--soft">'+lvl+'</span>';
+    return '<div class="optcard"><div class="sname">'+E(d.name)+badge+'</div>'+
+      '<div class="ratio">'+E(statline(d))+'</div><div class="nt">'+E(d.reason)+'</div>'+
+      '<a class="more" href="'+E(d.u)+'">Mehr zu '+E(d.name)+' →</a></div>';
   }).join('');
 }
 document.querySelectorAll('[data-uc]').forEach(b => b.addEventListener('click', () => { uc = b.dataset.uc; render(); }));
@@ -809,15 +963,16 @@ render();
 # ---------------------------------------------------------------- JS (Protein-Tabelle)
 
 PROT_JS = r"""
+const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const F = __DATA__;
 let q = "", cat = "all", sort = "protein";
 function rowsHtml(){
   let list = F.filter(f => (cat==="all" || f.c===cat) && (!q || f.n.toLowerCase().includes(q)));
   list.sort((a,b) => sort==="protein" ? b.p-a.p : a.n.localeCompare(b.n,'de'));
-  if(!list.length) return '<div class="empty" style="display:block">Dazu finde ich nichts.</div>';
+  if(!list.length) return '<div class="empty show">Dazu finde ich nichts.</div>';
   const top = new Set(list.slice(0,3).map(f => f.n));
   return list.map(f => '<div class="prow'+(sort==="protein" && top.has(f.n)?' top':'')+'">'+
-    '<div><div class="pname">'+f.n+'</div><div class="pcat">'+f.c+'</div></div>'+
+    '<div><div class="pname">'+E(f.n)+'</div><div class="pcat">'+E(f.c)+'</div></div>'+
     '<div class="pval">'+f.p+'<small> g/100g</small></div></div>').join('');
 }
 function render(){ document.getElementById('ptable').innerHTML = rowsHtml(); }
@@ -840,7 +995,7 @@ let q = "", cat = "all", sort = "desc";
 function rowsHtml(){
   let list = F.filter(f => (cat==="all" || f.t===cat) && (!q || f.n.toLowerCase().includes(q)));
   list.sort((a,b) => sort==="desc" ? b.co2-a.co2 : a.co2-b.co2);
-  if(!list.length) return '<div class="empty" style="display:block">Dazu finde ich nichts.</div>';
+  if(!list.length) return '<div class="empty show">Dazu finde ich nichts.</div>';
   return list.map(f => '<div class="prow '+(f.t==="Tierisch"?"tier":"pflanz")+'">'+
     '<div><div class="pname">'+f.n+'</div><div class="pcat">'+f.t+'</div></div>'+
     '<div class="pval">'+f.co2+'<small> kg CO2</small></div></div>').join('');
@@ -860,17 +1015,18 @@ render();
 # ---------------------------------------------------------------- JS (Protein-pro-Mahlzeit)
 
 MEAL_JS = r"""
+const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const FOODS = __DATA__;
 let items = [], target = 60;
 function round1(x){ return Math.round(x*10)/10; }
 function render(){
   const list = document.getElementById('mealitems');
   if(!items.length){
-    list.innerHTML = '<div class="empty" style="display:block">Noch nichts drin. Wähl oben ein Lebensmittel und gib die Menge an.</div>';
+    list.innerHTML = '<div class="empty show">Noch nichts drin. Wähl oben ein Lebensmittel und gib die Menge an.</div>';
   } else {
     list.innerHTML = items.map((it,i) =>
-      '<div class="prow"><div><div class="pname">'+it.n+'</div><div class="pcat">'+it.g+' g</div></div>'+
-      '<div style="display:flex;align-items:center;gap:14px"><div class="pval">'+round1(it.p*it.g/100)+'<small> g</small></div>'+
+      '<div class="prow"><div><div class="pname">'+E(it.n)+'</div><div class="pcat">'+it.g+' g</div></div>'+
+      '<div class="u-row"><div class="pval">'+round1(it.p*it.g/100)+'<small> g</small></div>'+
       '<button class="rm" data-i="'+i+'" aria-label="Entfernen">×</button></div></div>').join('');
   }
   const tot = items.reduce((s,it) => s + it.p*it.g/100, 0);
@@ -944,30 +1100,31 @@ const STYLES=[
 ];
 const DECO=['🌱','🌿','🥑','🍃','☘️','🍀','💚','♻️','🐮','🐷','🐔','🐝','✿','❀','✦','✧','⋆','♡','·','˖'];
 const DIVIDERS=['˚₊‧ꓰ᠁ 🌱 ᠂ꓱ ‧₊˚','⋆｡˚ 🌿 ˚｡⋆','·｡°✦ 🌱 ✦°｡·','╰┈➤ 🌱','⊚ ˚˖ 🌿 ˖˚ ⊚','･:＊¨ 🌱 ¨＊:･'];
-function escH(t){return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
 function copy(text){
   if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text);}
   else{const ta=document.createElement('textarea');ta.value=text;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');}catch(e){}ta.remove();}
 }
 function flash(b){const o=b.textContent;b.textContent='Kopiert!';b.classList.add('done');setTimeout(()=>{b.textContent=o;b.classList.remove('done');},1200);}
-function wireCopy(scope){
-  scope.querySelectorAll('.copybtn[data-text]').forEach(b=>{b.onclick=()=>{copy(decodeURIComponent(b.dataset.text));flash(b);};});
+function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!=null)n.textContent=text;return n;}
+function row(label,out){
+  const r=el('div','fontrow'),box=el('div','u-grow');
+  if(label)box.appendChild(el('span','flabel',label));
+  box.appendChild(el('div','fout',out));
+  const b=el('button','copybtn','Kopieren');b.type='button';
+  b.addEventListener('click',()=>{copy(out);flash(b);});
+  r.appendChild(box);r.appendChild(b);return r;
 }
 function render(){
   const t=document.getElementById('ftext').value || 'vegan';
-  document.getElementById('fontlist').innerHTML=STYLES.map(([name,fn])=>{
-    const out=fn(t);
-    return '<div class="fontrow"><div style="flex:1;min-width:0"><span class="flabel">'+name+'</span>'+
-      '<div class="fout">'+escH(out)+'</div></div>'+
-      '<button class="copybtn" data-text="'+encodeURIComponent(out)+'">Kopieren</button></div>';
-  }).join('');
-  wireCopy(document.getElementById('fontlist'));
+  document.getElementById('fontlist').replaceChildren(...STYLES.map(([name,fn])=>row(name,fn(t))));
 }
 document.getElementById('ftext').addEventListener('input',render);
-document.getElementById('decogrid').innerHTML=DECO.map(d=>'<button class="decobtn" data-d="'+encodeURIComponent(d)+'">'+d+'</button>').join('');
-document.querySelectorAll('.decobtn').forEach(b=>{b.onclick=()=>{const ta=document.getElementById('ftext');ta.value+=decodeURIComponent(b.dataset.d);render();ta.focus();};});
-document.getElementById('divlist').innerHTML=DIVIDERS.map(d=>'<div class="fontrow"><div class="fout" style="flex:1;min-width:0">'+escH(d)+'</div><button class="copybtn" data-text="'+encodeURIComponent(d)+'">Kopieren</button></div>').join('');
-wireCopy(document.getElementById('divlist'));
+document.getElementById('decogrid').replaceChildren(...DECO.map(d=>{
+  const b=el('button','decobtn',d);b.type='button';
+  b.addEventListener('click',()=>{const ta=document.getElementById('ftext');ta.value+=d;render();ta.focus();});
+  return b;
+}));
+document.getElementById('divlist').replaceChildren(...DIVIDERS.map(d=>row('',d)));
 render();
 """.strip()
 
@@ -1060,6 +1217,7 @@ document.querySelectorAll('.sw').forEach(s=>s.addEventListener('click', ()=> set
 # ---------------------------------------------------------------- JS (Hashtag-Helfer)
 
 HASH_JS = r"""
+const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const T = __DATA__;
 let topic = T[0].key, lang = 'mix', selected = new Set();
 function current(){ return T.find(x => x.key === topic); }
@@ -1078,7 +1236,7 @@ function render(){
   document.querySelectorAll('[data-topic]').forEach(b => b.classList.toggle('active', b.dataset.topic === topic));
   document.querySelectorAll('[data-lang]').forEach(b => b.classList.toggle('on', b.dataset.lang === lang));
   document.getElementById('htags').innerHTML = visibleTags().map(t =>
-    '<button class="htag' + (selected.has(t.t) ? ' sel' : '') + '" data-t="' + encodeURIComponent(t.t) + '">#' + t.t + '</button>').join('');
+    '<button class="htag' + (selected.has(t.t) ? ' sel' : '') + '" data-t="' + encodeURIComponent(t.t) + '">#' + E(t.t) + '</button>').join('');
   document.querySelectorAll('.htag').forEach(b => b.onclick = () => {
     const t = decodeURIComponent(b.dataset.t);
     if(selected.has(t)) selected.delete(t); else selected.add(t);
@@ -1102,6 +1260,7 @@ selectAllVisible(); render();
 # ---------------------------------------------------------------- JS (Veganizer)
 
 VEG_JS = r"""
+const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const ARGS = __ARGS__, QUIZ = __QUIZ__;
 const MAIN = "https://this-is-vegan.com";
 const norm = s => s.toLowerCase().replace(/\s+/g,"").replace(/[^a-z0-9äöüß]/g,"");
@@ -1111,24 +1270,24 @@ function findArg(q){
     || ARGS.find(a => a.aka.some(k => norm(k) === q))
     || ARGS.find(a => norm(a.title).includes(q) || a.aka.some(k => norm(k).includes(q))) || null;
 }
-function shareText(a){ return '„' + a.title + '"\n\n' + a.konter + '\n\nWenn du mehr wissen willst, schau auf this-is-vegan.com vorbei 🌱'; }
+function shareText(a){ return '„' + a.title + '“\n\n' + a.konter + '\n\nWenn du mehr wissen willst, schau auf this-is-vegan.com vorbei 🌱'; }
 function linksHtml(a){
   if(!a.links || !a.links.length) return '';
   return '<div class="klinks">' + a.links.map(l =>
-    '<a href="'+l[1]+'"'+(l[1].indexOf('http')===0?' target="_blank" rel="noopener"':'')+'>'+l[0]+' →</a>').join('') + '</div>';
+    '<a href="'+E(l[1])+'"'+(l[1].indexOf('http')===0?' target="_blank" rel="noopener"':'')+'>'+E(l[0])+' →</a>').join('') + '</div>';
 }
 function konterCard(a){
   const t = encodeURIComponent(shareText(a));
-  return '<div class="kcard"><div class="ktitle">„'+a.title+'"</div>'+
-    '<div class="kkonter">'+a.konter+'</div>'+
-    '<div class="kfakt"><b>Der Fakt dahinter:</b> '+a.fakt+(a.quelle?'<span class="kq">'+a.quelle+'</span>':'')+(a.studie?'<a class="kstudie" href="'+a.studie[1]+'" target="_blank" rel="noopener">Quelle: '+a.studie[0]+' →</a>':'')+'</div>'+
+  return '<div class="kcard"><div class="ktitle">„'+E(a.title)+'“</div>'+
+    '<div class="kkonter">'+E(a.konter)+'</div>'+
+    '<div class="kfakt"><b>Der Fakt dahinter:</b> '+E(a.fakt)+(a.quelle?'<span class="kq">'+E(a.quelle)+'</span>':'')+(a.studie?'<a class="kstudie" href="'+E(a.studie[1])+'" target="_blank" rel="noopener">Quelle: '+E(a.studie[0])+' →</a>':'')+'</div>'+
     linksHtml(a)+
     '<div class="sharebar">'+
       '<a class="sharebtn" target="_blank" rel="noopener" href="https://wa.me/?text='+t+'">Per WhatsApp</a>'+
       '<a class="sharebtn" href="mailto:?subject='+encodeURIComponent('Kurz dazu')+'&body='+t+'">Per Mail</a>'+
       '<button class="sharebtn cp" data-t="'+t+'">Kopieren</button>'+
     '</div>'+
-    '<div class="ctaline">Wenn du mehr wissen willst, schau auf <a href="'+MAIN+'/" target="_blank" rel="noopener">this-is-vegan.com</a> vorbei 🌱</div>'+
+    '<div class="ctaline">Wenn du mehr wissen willst, schau auf <a href="'+MAIN+'/" target="_blank" rel="noopener">this-is-vegan.com</a> vorbei.</div>'+
   '</div>';
 }
 function wireCopy(scope){
@@ -1164,8 +1323,8 @@ function renderQuiz(){
   const q=QUIZ[qi]; answered=false;
   document.getElementById('quizbox').innerHTML =
     '<div class="qprog">Frage '+(qi+1)+' von '+QUIZ.length+' · '+score+' richtig</div>'+
-    '<div class="qfrage">'+q.frage+'</div>'+
-    '<div class="qopts">'+q.options.map((o,i)=>'<button class="qopt" data-i="'+i+'">'+o.t+'</button>').join('')+'</div>'+
+    '<div class="qfrage">'+E(q.frage)+'</div>'+
+    '<div class="qopts">'+q.options.map((o,i)=>'<button class="qopt" data-i="'+i+'">'+E(o.t)+'</button>').join('')+'</div>'+
     '<div class="qfb" id="qfb"></div><div id="qnext"></div>';
   document.querySelectorAll('.qopt').forEach(b=>b.onclick=()=>answerQ(+b.dataset.i));
 }
@@ -1174,7 +1333,7 @@ function answerQ(i){
   const q=QUIZ[qi], o=q.options[i];
   document.querySelectorAll('.qopt').forEach((b,j)=>{ b.disabled=true; b.classList.add(q.options[j].ok?'good':(j===i?'bad':'dim')); });
   if(o.ok) score++;
-  document.getElementById('qfb').innerHTML='<b>'+(o.ok?'Stark. ':'Geht besser. ')+'</b>'+o.fb;
+  document.getElementById('qfb').innerHTML='<b>'+(o.ok?'Stark. ':'Geht besser. ')+'</b>'+E(o.fb);
   const last = qi>=QUIZ.length-1;
   document.getElementById('qnext').innerHTML = last
     ? '<div class="qdone">Durch! '+score+' von '+QUIZ.length+' richtig.<button class="btn" id="qn">Nochmal üben</button></div>'
@@ -1294,16 +1453,15 @@ ART_MAP = {
 
 
 def page_extras(slug):
+    """Verwandte Tools und Magazin-Artikel als Textzeilen mit Haarlinie (keine Illustrationen)."""
     rel = [r for r in RELATED.get(slug, []) if r in TOOLS]
     rel_cards = "".join(
-        f'<a class="reltool" href="{url(TOOLS[r][0])}"><span class="ic"><img src="{url("/illu/" + r + ".png")}" alt="" loading="lazy"></span>'
-        f'<span><b>{esc(TOOLS[r][1])}</b><small>{esc(TOOLS[r][2])}</small></span></a>'
+        f'<a class="reltool" href="{url(TOOLS[r][0])}"><b>{esc(TOOLS[r][1])}</b><small>{esc(TOOLS[r][2])}</small></a>'
         for r in rel
     )
     arts = [ART_POOL[k] for k in ART_MAP.get(slug, ["markt", "start"]) if k in ART_POOL]
     art_cards = "".join(
-        f'<a class="artcard" href="{MAIN_SITE}{a[2]}"><span class="thumb" style="background-image:url({url("/illu/" + a[3] + ".png")})"></span>'
-        f'<span class="abody"><span class="kk">{esc(a[0])}</span><h3>{esc(a[1])}</h3></span></a>'
+        f'<a class="artcard" href="{MAIN_SITE}{a[2]}"><span class="kk">{esc(a[0])}</span><h3>{esc(a[1])}</h3></a>'
         for a in arts
     )
     out = ""
@@ -1314,15 +1472,6 @@ def page_extras(slug):
     return out
 
 
-def hero_illu(slug):
-    """Rundes Hero-Emblem mit der Tool-Illustration (weißer Hintergrund der Illu
-    verschmilzt mit dem weißen Kreis, kein Freistell-Halo)."""
-    return (
-        f'<div class="hero-illu"><img src="{url("/illu/" + slug + ".png")}" '
-        f'alt="" width="600" height="600" loading="eager" decoding="async"></div>'
-    )
-
-
 # ---------------------------------------------------------------- Newsletter-Popup
 # Gleiches Mailchimp-Formular wie das Overlay auf this-is-vegan.com/links/ (Liste 4752d525fc,
 # Double-Opt-in, Pflicht-Checkbox). Erscheint beim ersten Seitenaufruf und danach bei jedem
@@ -1331,7 +1480,7 @@ NL_ACTION = "https://this-is-vegan.us19.list-manage.com/subscribe/post?u=2fbdb80
 NL_HONEYPOT = "b_2fbdb8085d9fdad303c73a1a0_4752d525fc"
 NL_PRIVACY = "https://this-is-vegan.com/dateschutzerklaerung/"
 NL_EVERY = 20
-# Gleiche Accounts wie auf der Link-in-Bio-Seite, Icons aus Simple Icons (assets/social/)
+# Gleiche Accounts wie auf der Link-in-Bio-Seite, Icons aus dem Icon-Set der Seite (ICON_SPRITE)
 NL_SOCIALS = [
     ("instagram", "Instagram", "https://www.instagram.com/thisisvegan.magazin/"),
     ("tiktok", "TikTok", "https://www.tiktok.com/@this_is_vegan"),
@@ -1344,38 +1493,40 @@ NL_SOCIALS = [
 ]
 
 NL_CSS = """
-.nlscrim{position:fixed;inset:0;z-index:90;background:rgba(6,39,37,.42);opacity:0;transition:opacity .3s ease}
-.nlsheet{position:fixed;z-index:91;left:0;right:0;bottom:0;max-width:620px;max-height:92vh;overflow-y:auto;margin:0 auto;background:#0a4a4a;color:#f5ede1;border-radius:24px 24px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom));box-shadow:0 -12px 40px rgba(6,39,37,.35);transform:translateY(102%);transition:transform .42s cubic-bezier(.16,1,.3,1);font-family:'Bricolage Grotesque',system-ui,sans-serif;text-align:left}
-.nlscrim[hidden],.nlsheet[hidden]{display:none}
+.nlscrim{position:fixed;inset:0;z-index:1390;background:rgba(11,38,36,.5);opacity:0;transition:opacity .3s var(--ease)}
+.nlsheet{position:fixed;z-index:1391;left:0;right:0;bottom:0;max-width:640px;max-height:92vh;overflow-y:auto;margin:0 auto;background:var(--ink);color:var(--light);border-radius:var(--r) var(--r) 0 0;padding:26px 22px calc(22px + env(safe-area-inset-bottom));transform:translateY(102%);transition:transform .42s var(--ease);text-align:left}
 .nlscrim.open{opacity:1}
 .nlsheet.open{transform:none}
-.nlsheet h2{margin:0 0 6px;padding-right:44px;font-family:'Bricolage Grotesque',system-ui,sans-serif;font-size:1.18rem;font-weight:700;letter-spacing:-.02em;line-height:1.25;max-width:28ch;color:#f5ede1}
-.nlsheet .nlsub{margin:0 0 14px;font-size:.88rem;line-height:1.45;color:rgba(245,237,225,.86);max-width:42ch}
+.nlsheet h2{color:#fff;margin:0 0 8px;padding-right:52px;font-size:clamp(24px,3vw,30px);max-width:22ch}
+.nlsheet .nlsub{margin:0 0 16px;font-size:15px;line-height:1.5;color:var(--light);max-width:46ch}
 .nlform{display:flex;gap:8px;flex-wrap:wrap}
-.nlform input[type=email]{flex:1 1 190px;min-width:0;font:inherit;font-size:1rem;padding:12px 15px;border-radius:12px;border:1px solid rgba(255,255,255,.28);background:#fff;color:#0a4a4a}
-.nlform input[type=email]::placeholder{color:#5e7d79}
-.nlform input[type=email]:focus-visible{outline:2px solid #3fbf8f;outline-offset:2px}
-.nlform button{flex:0 0 auto;font:inherit;font-size:.95rem;font-weight:700;cursor:pointer;padding:12px 20px;border-radius:12px;border:0;background:#f5ede1;color:#0a4a4a;transition:transform .16s ease,filter .16s ease}
-.nlform button:hover{filter:brightness(1.06)}
-.nlform button:active{transform:scale(.97)}
-.nlconsent{flex:1 1 100%;display:flex;gap:9px;align-items:flex-start;cursor:pointer;font-size:.76rem;line-height:1.45;color:rgba(245,237,225,.88)}
-.nlconsent input{flex:none;width:18px;height:18px;margin:1px 0 0;cursor:pointer;accent-color:#3fbf8f}
-.nlconsent a{color:#f5ede1}
-.nlsheet .nllegal{margin:12px 0 0;font-size:.72rem;line-height:1.5;color:rgba(245,237,225,.75)}
-.nlx{position:absolute;top:12px;right:12px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;cursor:pointer;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.16);color:#f5ede1;font-size:1.1rem;line-height:1;padding:0}
-.nlx:hover{background:rgba(255,255,255,.22)}
+.nlform input[type=email]{flex:1 1 200px;min-width:0;min-height:46px;font-size:16px;padding:10px 14px;border-radius:var(--r);border:1px solid var(--ink);background:#fff;color:var(--ink)}
+.nlform input[type=email]::placeholder{color:var(--mute);opacity:1}
+.nlform input[type=email]:focus-visible{outline:2px solid var(--yellow);outline-offset:2px}
+.nlform button{flex:0 0 auto;min-height:46px;font:600 14px/1 var(--text);letter-spacing:.02em;cursor:pointer;padding:12px 20px;border-radius:var(--r);border:1px solid var(--ink);background:var(--ink);color:var(--paper);transition:background .18s var(--ease),color .18s var(--ease)}
+.nlform button:hover{background:var(--teal);border-color:var(--teal);color:#fff}
+.nlsheet .nlform button{background:var(--light);border-color:var(--light);color:var(--ink)}
+.nlsheet .nlform button:hover{background:#fff;border-color:#fff;color:var(--ink)}
+.nlconsent{flex:1 1 100%;display:flex;gap:10px;align-items:flex-start;cursor:pointer;font-size:13px;line-height:1.5;color:var(--ink-2);padding:6px 0}
+.nlconsent input{flex:none;width:20px;height:20px;margin:0;cursor:pointer;accent-color:var(--ink)}
+.nlconsent a{color:inherit}
+.nlsheet .nlconsent{color:var(--light)}
+.nlsheet .nlconsent input{accent-color:var(--yellow)}
+.nllegal{margin:10px 0 0;font-size:12px;line-height:1.5;color:var(--mute)}
+.nlsheet .nllegal{color:rgba(243,235,227,.8)}
+.nlx{position:absolute;top:10px;right:10px;width:44px;height:44px;border-radius:var(--r);display:grid;place-items:center;cursor:pointer;border:1px solid rgba(243,235,227,.3);color:var(--light);font-size:22px;line-height:1}
+.nlx:hover{background:rgba(243,235,227,.12)}
 .nlhp{position:absolute;left:-5000px}
 .nlsr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.nlsheet .nlthanks{display:none;margin:0;font-size:.95rem}
+.nlthanks{display:none;margin:0;font-size:16px}
 .nlsheet.done .nlform,.nlsheet.done .nllegal,.nlsheet.done .nlsub{display:none}
 .nlsheet.done .nlthanks{display:block}
-.nlfollow{margin-top:16px;padding-top:14px;border-top:1px solid rgba(245,237,225,.16)}
-.nlflabel{display:block;font-size:.72rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:rgba(245,237,225,.75);margin-bottom:9px}
-.nlicons{display:grid;grid-template-columns:repeat(8,minmax(0,42px));gap:6px}
-.nlicons a{width:100%;aspect-ratio:1/1;border-radius:50%;display:grid;place-items:center;color:#f5ede1;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.14);transition:background .16s ease}
-.nlicons a:hover{background:rgba(255,255,255,.22)}
-@media (prefers-reduced-motion:reduce){.nlsheet,.nlscrim{transition:none}}
-@media print{.nlsheet,.nlscrim{display:none!important}}
+.nlfollow{margin-top:18px;padding-top:14px;border-top:1px solid rgba(243,235,227,.2)}
+.nlflabel{display:block;font:700 12px/1.3 var(--text);letter-spacing:.12em;text-transform:uppercase;color:rgba(243,235,227,.8);margin-bottom:8px}
+.nlicons{display:flex;flex-wrap:wrap;gap:4px}
+.nlicons a{width:44px;height:44px;border-radius:var(--r);display:grid;place-items:center;color:var(--light);border:1px solid rgba(243,235,227,.22)}
+.nlicons a:hover{background:rgba(243,235,227,.12)}
+.nlicons svg{width:18px;height:18px}
 """
 
 NL_JS = """(function(){
@@ -1399,16 +1550,10 @@ _NL_CACHE = {}
 
 def nl_popup():
     if "html" not in _NL_CACHE:
-        import re as _re
-        icons = []
-        for key, label, href in NL_SOCIALS:
-            svg = (ROOT / "assets" / "social" / f"{key}.svg").read_text(encoding="utf-8")
-            d = _re.search(r'<path[^>]*\sd="([^"]+)"', svg).group(1)
-            icons.append(
-                f'<a href="{href}" target="_blank" rel="noopener" aria-label="{label}">'
-                f'<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false">'
-                f'<path fill="currentColor" d="{d}"/></svg></a>'
-            )
+        icons = [
+            f'<a href="{href}" target="_blank" rel="noopener" aria-label="{label}">{icon(key)}</a>'
+            for key, label, href in NL_SOCIALS
+        ]
         _NL_CACHE["html"] = (
             '<div class="nlscrim" id="nlscrim" hidden></div>\n'
             '<aside class="nlsheet" id="nlsheet" hidden role="dialog" aria-modal="true" aria-labelledby="nlsheet-h">\n'
@@ -1428,8 +1573,7 @@ def nl_popup():
             '  <p class="nlthanks">Fast geschafft. Bestätige die Anmeldung im Postfach, dann bist du dabei.</p>\n'
             '  <div class="nlfollow"><span class="nlflabel">Oder folg uns</span>\n'
             '    <div class="nlicons">' + "".join(icons) + '</div></div>\n'
-            '</aside>\n'
-            '<script>' + NL_JS.replace("__EVERY__", str(NL_EVERY)) + '</script>'
+            '</aside>'
         )
     return _NL_CACHE["html"]
 
@@ -1457,34 +1601,26 @@ UNIT_TYPES = ["banner", "newsletter", "banner", "deals"]
 UNIT_MAX = 3
 
 UNIT_CSS = """
-.affad,.nlbox,.dealbox{margin:34px auto;max-width:640px}
-.affad{text-align:center}
-.affad-l{display:block;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--ink2);margin-bottom:6px}
-.affad a{display:inline-block;line-height:0;border-radius:12px;overflow:hidden;box-shadow:0 12px 30px -24px rgba(0,0,0,.45)}
+.affad,.nlbox,.dealbox{margin:40px 0;max-width:760px}
+.affad-l{display:block;font:600 11px/1.3 var(--text);letter-spacing:.12em;text-transform:uppercase;color:var(--mute);margin-bottom:8px}
+.affad a{display:inline-block;line-height:0;border:1px solid var(--line)}
 .affad img{display:block;max-width:100%;height:auto}
-.nlbox{display:block;background:var(--teal);color:#f5ede1;border-radius:22px;padding:24px 22px;text-align:left;font-family:'Bricolage Grotesque',system-ui,sans-serif}
-.nlbox[hidden]{display:none}
-.nlbox-k{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--terra-light);margin-bottom:6px}
-.nlbox-h{font-family:var(--serif);font-weight:700;font-size:clamp(22px,3.4vw,28px);line-height:1.15;letter-spacing:-.3px;color:#f5ede1;margin:0 0 6px}
-.nlbox .nlsub{margin:0 0 14px;font-size:.92rem;line-height:1.45;color:rgba(245,237,225,.86)}
-.nlbox .nllegal{margin:12px 0 0;font-size:.72rem;line-height:1.5;color:rgba(245,237,225,.75)}
-.nlbox .nlthanks{display:none;margin:0;font-size:1rem}
+.nlbox{position:relative;display:block;background:var(--light);color:var(--ink);border-radius:var(--r);padding:32px 28px 22px;text-align:left}
+.nlbox-k{position:absolute;top:-12px;right:22px;display:inline-block;background:var(--yellow);color:var(--ink);font:700 12px/1 var(--text);letter-spacing:.1em;text-transform:uppercase;padding:7px 10px 6px;border-radius:2px;transform:rotate(-2deg)}
+.nlbox-h{font:800 clamp(22px,2.6vw,28px)/1.12 var(--display);font-variation-settings:"opsz" 40;letter-spacing:-.02em;color:var(--ink);margin:0 0 8px}
+.nlbox .nlsub{margin:0 0 14px;font-size:15px;line-height:1.5;color:var(--ink-2)}
 .nlbox.done .nlform,.nlbox.done .nllegal,.nlbox.done .nlsub{display:none}
 .nlbox.done .nlthanks{display:block}
-.dealbox{display:flex;align-items:center;gap:16px;background:#fff;border:1px solid var(--cardline);border-radius:20px;padding:18px 20px;text-decoration:none;color:var(--ink);box-shadow:0 12px 30px -26px rgba(0,0,0,.4);transition:transform .15s}
-.dealbox:hover{transform:translateY(-2px)}
-.dealbox-i{flex:none;width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:var(--peach);color:var(--ink)}
-.dealbox-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.dealbox-k{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--green-deep)}
-.dealbox-t{font-family:var(--serif);font-weight:700;font-size:20px;line-height:1.2}
-.dealbox-s{font-size:14px;color:var(--ink2);line-height:1.4}
-.dealbox-c{flex:none;font-weight:700;font-size:14px;color:#fff;background:var(--teal);padding:10px 16px;border-radius:999px;white-space:nowrap}
-@media (max-width:560px){.dealbox{flex-wrap:wrap}.dealbox-i{display:none}.dealbox-c{width:100%;text-align:center}}
-@media print{.affad,.nlbox,.dealbox{display:none!important}}
+.dealbox{display:flex;align-items:center;gap:16px;padding:18px 0;border-top:1px solid var(--ink);border-bottom:1px solid var(--line-strong);text-decoration:none;color:var(--ink)}
+.dealbox-i{flex:none;width:44px;height:44px;display:grid;place-items:center;color:var(--ink)}
+.dealbox-b{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.dealbox-k{font:600 12px/1.3 var(--text);letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.dealbox-t{font:800 21px/1.15 var(--display);font-variation-settings:"opsz" 40;letter-spacing:-.012em}
+.dealbox-s{font-size:14px;color:var(--ink-2);line-height:1.45}
+.dealbox-c{flex:none;display:inline-flex;align-items:center;min-height:44px;font:600 14px/1 var(--text);border:1px solid var(--ink);border-radius:var(--r);padding:12px 16px;white-space:nowrap}
+.dealbox:hover .dealbox-c{background:var(--ink);color:var(--paper)}
+@media (max-width:599px){.dealbox{flex-wrap:wrap}.dealbox-i{display:none}.dealbox-c{width:100%;justify-content:center}.nlbox{padding:30px 18px 18px}}
 """
-
-NLBOX_JS = """<script>(function(){var b=document.querySelectorAll('.nlbox');if(!b.length)return;var d=false;try{d=localStorage.getItem('tiv_tools_nl_done')==='1';}catch(e){}
-b.forEach(function(x){if(d){x.hidden=true;return;}x.querySelector('form').addEventListener('submit',function(){try{localStorage.setItem('tiv_tools_nl_done','1');}catch(e){}x.classList.add('done');});});})();</script>"""
 
 
 def _unit_banner(k, h):
@@ -1561,6 +1697,8 @@ def place_units(body, path):
         kind = UNIT_TYPES[(offset + i) % len(UNIT_TYPES)]
         if kind == "deals" and pos == last:
             kind = "newsletter"  # direkt danach folgt schon der Deals-Störer
+        if kind == "newsletter" and path == "/":
+            kind = "banner"      # der Hub hat schon den festen Newsletter-Hinweis
         if kind == "banner":
             html = _unit_banner(nb, h); nb += 1
         elif kind == "newsletter":
@@ -1570,8 +1708,6 @@ def place_units(body, path):
         units.append((pos, html))
     for pos, html in sorted(units, reverse=True):
         body = body[:pos] + "\n" + html + "\n" + body[pos:]
-    if "nlbox" in body:
-        body += NLBOX_JS
     return body
 
 
@@ -1579,22 +1715,290 @@ CSS = CSS + UNIT_CSS
 CSS = CSS + NL_CSS
 
 
+# ---------------------------------------------------------------- Icons, Kopf, Fuss (wie this-is-vegan.com)
+# Icon-Set 1:1 aus dem Theme (inc/template-tags.php, tivw_icon): wenige eigene Striche, 24er Raster.
+_ICON_PATHS = {
+    "search": '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+    "menu": '<path d="M3 7h18M3 12h18M3 17h18"/>',
+    "close": '<path d="m6 6 12 12M18 6 6 18"/>',
+    "mail": '<rect x="3" y="5" width="18" height="14" rx="1"/><path d="m3 7 9 6 9-6"/>',
+    "link": '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    "whatsapp": '<path d="M4 20l1.3-3.8A8 8 0 1 1 8 19.1L4 20z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 1a4 4 0 0 1-2-2l1-1-1-2L9 9.5z"/>',
+    "instagram": '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>',
+    "youtube": '<path d="M3 8.5c0-1.4 1-2.4 2.3-2.5C7.5 5.8 9.7 5.7 12 5.7s4.5.1 6.7.3C20 6.1 21 7.1 21 8.5v7c0 1.4-1 2.4-2.3 2.5-2.2.2-4.4.3-6.7.3s-4.5-.1-6.7-.3C4 17.9 3 16.9 3 15.5z"/><path d="m10 9 5 3-5 3z" fill="currentColor" stroke="none"/>',
+    "tiktok": '<path d="M14 4v9.5a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 4c.5 2.5 2 4 4.5 4.5"/>',
+    "spotify": '<circle cx="12" cy="12" r="9"/><path d="M7.5 10c3-1 6.5-.8 9.5.8M8 13c2.5-.8 5.3-.6 7.5.7M8.5 15.7c2-.6 4-.5 5.8.5"/>',
+    "threads": '<path d="M12 21c-5 0-7.5-3-7.5-9S7 3 12 3c4 0 6.5 2 7.2 5.5M12 21c3.5 0 5.5-1.8 5.5-4.2 0-2.5-2-3.8-4.5-3.8-1.8 0-3.5 1-3.5 2.6s1.5 2.4 3 2.4c2 0 3.5-1.5 3.5-5 0-2.5-1.5-4-3.8-4-1.6 0-2.7.7-3.4 1.6"/>',
+    "facebook": '<path d="M14 8h2V5h-2a3 3 0 0 0-3 3v2H9v3h2v7h3v-7h2.2l.8-3h-3V8z"/>',
+    "linkedin": '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 10v7M8 7v.5M12 17v-4a2 2 0 0 1 4 0v4M12 10v7"/>',
+    "podcast": '<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8.5 21h7"/>',
+    "bag": '<path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/>',
+    "heart": '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.7 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.7 7.8l1 1L12 21.2l7.8-7.8 1-1a5.5 5.5 0 0 0 0-7.8z"/>',
+    "applepodcasts": '<circle cx="12" cy="10" r="2"/><path d="M11 14h2l-.5 7h-1z"/><path d="M8 13.5a5 5 0 1 1 8 0M5.6 16a8.5 8.5 0 1 1 12.8 0"/>',
+    "pinterest": '<circle cx="12" cy="12" r="9"/><path d="M9.5 20 12 9.5M12 9.5c-2 0-3.3 1.5-3.3 3.2 0 1 .4 1.8 1 2.2M12 9.5c2 0 3.3 1.3 3.3 3.1 0 2.2-1.3 4.2-3.1 4.2-.8 0-1.6-.5-1.8-1.1"/>',
+    "twitch": '<path d="M5 3h15v10l-4 4h-4l-3 3v-3H5z"/><path d="M11 7v4M15.5 7v4"/>',
+}
+
+# Jedes Icon steht einmal als <symbol> im Dokument (ICON_SPRITE), alle Verwendungen zeigen
+# per <use> darauf. Spart je Seite rund 10 KB gegenueber wiederholten Inline-Pfaden.
+ICON_SPRITE = ('<svg class="sprite" aria-hidden="true" focusable="false">'
+               + "".join(f'<symbol id="i-{k}" viewBox="0 0 24 24">{v}</symbol>' for k, v in _ICON_PATHS.items())
+               + '</svg>')
+
+
+def icon(name):
+    assert name in _ICON_PATHS, name
+    return f'<svg class="ic" viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><use href="#i-{name}"/></svg>'
+
+
+# Hauptnavigation wie inc/nav.php im Theme (sechs Punkte + Button), absolute Links ins Magazin
+NAV_MAIN = [
+    ("Tierschutz", "/category/tierschutz/"),
+    ("Rezepte", "/vegane-rezepte/"),
+    ("Produkte", "/food/"),
+    ("Ernährung", "/category/gesundheit-wissen/"),
+    ("Leben", "/lifestyle/"),
+    ("News", "/news/"),
+]
+START_URL = MAIN_SITE + "/vegan-starten-30-tage-plan/"
+NEWSLETTER_URL = MAIN_SITE + "/newsletter/"
+SOCIAL_MAIN = [
+    ("instagram", "Instagram", "https://www.instagram.com/thisisvegan.magazin/"),
+    ("youtube", "YouTube", "https://www.youtube.com/@thisisvegan"),
+    ("tiktok", "TikTok", "https://www.tiktok.com/@this_is_vegan"),
+    ("spotify", "Plantbased Podcast auf Spotify", "https://open.spotify.com/show/2FWDkL5SfNG9aeF9CvCpmU"),
+]
+SOCIAL_MORE = [
+    ("threads", "Threads", "https://www.threads.com/@thisisvegan.magazin"),
+    ("facebook", "Facebook", "https://www.facebook.com/thisisvegan"),
+    ("linkedin", "LinkedIn", "https://www.linkedin.com/company/this-is-vegan/"),
+]
+
+
+def social_row(all_channels=False):
+    links = SOCIAL_MAIN + (SOCIAL_MORE if all_channels else [])
+    return '<ul class="social">' + "".join(
+        f'<li><a href="{href}" target="_blank" rel="noopener" aria-label="{esc(label)}">{icon(key)}</a></li>'
+        for key, label, href in links
+    ) + '</ul>'
+
+
+def _searchform(uid):
+    return (
+        f'<form class="searchform" role="search" action="{MAIN_SITE}/" method="get">'
+        f'<label class="sr" for="{uid}">Magazin durchsuchen</label>'
+        f'<input id="{uid}" type="search" name="s" placeholder="Magazin durchsuchen" autocomplete="off">'
+        '<button class="btn" type="submit">Suchen</button></form>'
+    )
+
+
+def render_header(crumbs_inner):
+    """Kopf wie auf this-is-vegan.com: Social | Logo + Claim | Suche, sechs Hauptpunkte + Button,
+    darunter die Bereichszeile (Tools + Breadcrumb), Sticky-Kompaktkopf und mobiles Menue."""
+    nav = "".join(f'<li><a href="{MAIN_SITE}{p}">{esc(t)}</a></li>' for t, p in NAV_MAIN)
+    nav_mobile = "".join(f'<a class="single" href="{MAIN_SITE}{p}">{esc(t)}</a>' for t, p in NAV_MAIN)
+    tools_mobile = "".join(
+        f'<li><a href="{url(TOOLS[k][0])}">{esc(TOOLS[k][1])}</a></li>'
+        for k in ("hub", "e-nummern", "ist-das-vegan", "naehrstoffrechner", "veganizer", "creator")
+    )
+    trail = f'<span class="crumbs__home"><a href="{MAIN_SITE}/">Startseite</a><span>›</span></span>'
+    trail += crumbs_inner if crumbs_inner else "Tools"
+    burger = (f'<button class="menu-toggle" type="button" aria-expanded="false" aria-controls="offcanvas" '
+              f'aria-label="Menü öffnen">{icon("menu")}<span>Menü</span></button>')
+    return f"""<a class="skip" href="#inhalt">Zum Inhalt</a>
+<header class="site-head">
+  <div class="wrap">
+    <div class="head-top">
+      <div class="head-top__left">{burger}{social_row()}</div>
+      <a class="brand" href="{MAIN_SITE}/" aria-label="This Is Vegan, zur Startseite"><img src="{url('/logo-dark.svg')}" alt="This Is Vegan" width="220" height="74"><span class="claim" aria-hidden="true">Wissen bewegt</span></a>
+      <div class="head-top__right"><button class="ibtn" type="button" data-search aria-expanded="false" aria-controls="search-layer" aria-label="Suche öffnen">{icon("search")}</button></div>
+    </div>
+  </div>
+  <nav class="nav" aria-label="Hauptnavigation"><div class="wrap"><div class="nav__row">
+    <ul>{nav}</ul>
+    <div class="nav__cta"><a class="btn btn--sm" href="{START_URL}">Vegan starten</a></div>
+  </div></div></nav>
+  <div class="search-layer" id="search-layer" hidden><div class="wrap">{_searchform("s-top")}</div></div>
+</header>
+<div class="toolstrip"><div class="wrap">
+  <a class="toolstrip__t" href="{url('/')}"><span class="dotw">Tools</span></a>
+  <nav class="crumbs" aria-label="Breadcrumb">{trail}</nav>
+</div></div>
+<div class="head-sticky" inert>
+  <div class="wrap">
+    <div>{burger}</div>
+    <a class="brand" href="{MAIN_SITE}/" aria-label="This Is Vegan, zur Startseite"><img src="{url('/logo-dark-kompakt.svg')}" alt="This Is Vegan" width="170" height="28" loading="lazy"></a>
+    <div class="head-top__right"><a class="hs-tools" href="{url('/')}">Alle Tools</a></div>
+  </div>
+</div>
+<div class="offcanvas" id="offcanvas" aria-label="Menü">
+  <div class="offcanvas__bar">
+    <img src="{url('/logo-dark-kompakt.svg')}" alt="This Is Vegan" width="140" height="23" loading="lazy">
+    <button class="ibtn" type="button" data-close-menu aria-label="Menü schließen">{icon("close")}</button>
+  </div>
+  <div class="offcanvas__body">
+    {_searchform("s-menu")}
+    {nav_mobile}
+    <p class="oc-h">Tools</p>
+    <ul class="oc-l">{tools_mobile}</ul>
+    <div class="offcanvas__cta">
+      <a class="btn" href="{NEWSLETTER_URL}">Newsletter abonnieren</a>
+      <a class="btn btn--line" href="{START_URL}">Vegan starten</a>
+    </div>
+    {social_row(True)}
+  </div>
+</div>"""
+
+
+def render_footer():
+    """Fuss wie footer.php im Theme: Logo + Claim, Spalten, Folgen-Zeile, Rechtliches.
+    Die Spalte "In Zahlen" (Live-Werte aus WordPress) ist hier durch die Tool-Links ersetzt."""
+    h = MAIN_SITE
+    def col(title, links):
+        return (f'<div><p class="foot-h">{title}</p><ul>'
+                + "".join(f'<li><a href="{u}">{esc(t)}</a></li>' for t, u in links) + '</ul></div>')
+    cols = (
+        col("Magazin", [("News", h + "/news/"), ("Tierschutz", h + "/category/tierschutz/"),
+                        ("Ernährung", h + "/category/gesundheit-wissen/"), ("Rezepte", h + "/vegane-rezepte/"),
+                        ("Plantbased Podcast", h + "/podcast/"), ("Vegan reisen", h + "/vegan-reisen/")])
+        + col("Mitmachen", [("Newsletter", NEWSLETTER_URL), ("Unterstützen", h + "/spenden/"),
+                            ("Vriends", h + "/vriends/"), ("Thema vorschlagen", h + "/kontakt/"),
+                            ("Events eintragen", h + "/category/events-2/")])
+        + col("Über uns", [("Team", h + "/team/"), ("Redaktionelle Richtlinien", h + "/redaktionelle-richtlinien/"),
+                           ("Korrekturen", h + "/korrekturen/"), ("Für Marken", h + "/work-with-us/"),
+                           ("Kontakt", h + "/kontakt/")])
+        + col("Tools", [(TOOLS[k][1], url(TOOLS[k][0])) for k in
+                        ("hub", "e-nummern", "ist-das-vegan", "naehrstoffrechner", "veganizer", "creator")])
+    )
+    return f"""<footer class="site-foot">
+  <div class="wrap">
+    <div class="foot-top">
+      <a class="brand" href="{h}/" aria-label="This Is Vegan, zur Startseite"><img src="{url('/logo-light.svg')}" alt="This Is Vegan" width="200" height="67" loading="lazy"><span class="claim">Wissen bewegt</span></a>
+      <p><em>This Is Vegan</em> ist das unabhängige Magazin für veganes Leben, Tierschutz und Umwelt. Wir recherchieren selbst, ordnen ein und verlinken Quellen, damit du dir dein eigenes Bild machen kannst.</p>
+    </div>
+    <div class="foot-cols">{cols}</div>
+    <div class="foot-follow"><span class="label">Folgen</span>{social_row(True)}</div>
+    <div class="foot-legal">
+      <span>© {date.today().year} This Is Vegan</span>
+      <a href="{h}/impressum/">Impressum</a>
+      <a href="{h}/dateschutzerklaerung/">Datenschutz</a>
+      <a href="{h}/cookie-richtlinie-eu/">Cookies</a>
+      <a href="{h}/haftungsausschluss/">Haftungsausschluss</a>
+      <a href="{h}/en/" lang="en">English</a>
+    </div>
+  </div>
+</footer>"""
+
+
+# Ein Skript fuer alle Seiten (Menue, Suche, Sticky-Kopf, Link kopieren, Newsletter-Hinweis).
+# Bleibt inline (kein zusaetzlicher Request) und steht per SHA-256 in der CSP.
+SITE_JS = """(function(){
+var d=document,oc=d.getElementById('offcanvas'),lastT=null;
+function menu(open,t){if(!oc)return;oc.classList.toggle('is-open',open);d.body.classList.toggle('menu-open',open);
+d.querySelectorAll('.menu-toggle').forEach(function(b){b.setAttribute('aria-expanded',open?'true':'false');});
+if(open){lastT=t||null;var c=oc.querySelector('[data-close-menu]');if(c)c.focus();}else if(lastT&&lastT.focus){lastT.focus();}}
+d.querySelectorAll('.menu-toggle').forEach(function(b){b.addEventListener('click',function(){menu(!oc.classList.contains('is-open'),b);});});
+d.querySelectorAll('[data-close-menu]').forEach(function(b){b.addEventListener('click',function(){menu(false);});});
+var sl=d.getElementById('search-layer');
+d.querySelectorAll('[data-search]').forEach(function(b){b.addEventListener('click',function(){if(!sl)return;var o=sl.hidden;sl.hidden=!o;b.setAttribute('aria-expanded',o?'true':'false');if(o){var i=sl.querySelector('input');if(i)i.focus();}});});
+d.addEventListener('keydown',function(e){if(e.key!=='Escape')return;if(oc&&oc.classList.contains('is-open'))menu(false);else if(sl&&!sl.hidden){sl.hidden=true;var b=d.querySelector('[data-search]');if(b){b.setAttribute('aria-expanded','false');b.focus();}}});
+var hs=d.querySelector('.head-sticky'),hd=d.querySelector('.site-head');
+if(hs&&hd&&'IntersectionObserver' in window){new IntersectionObserver(function(en){var on=!en[0].isIntersecting;hs.classList.toggle('is-on',on);if(on)hs.removeAttribute('inert');else hs.setAttribute('inert','');}).observe(hd);}
+var c=d.querySelector('.pshb.cp');
+if(c)c.addEventListener('click',function(e){e.preventDefault();var u=c.dataset.u;if(navigator.share){navigator.share({url:u}).catch(function(){});return;}if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(u);c.classList.add('done');setTimeout(function(){c.classList.remove('done');},1200);});
+var done=false;try{done=localStorage.getItem('tiv_tools_nl_done')==='1';}catch(e){}
+d.querySelectorAll('.nlbox').forEach(function(x){if(done){x.hidden=true;return;}var f=x.querySelector('form');if(f)f.addEventListener('submit',function(){try{localStorage.setItem('tiv_tools_nl_done','1');}catch(e){}x.classList.add('done');});});
+})();
+""" + NL_JS.replace("__EVERY__", str(NL_EVERY))
+
+
+def _dot_heading(m):
+    """Gruener Punkt hinter H1/H2 (ein Punkt, nie nach ? oder !, nie allein in der naechsten Zeile).
+    Endet die Ueberschrift auf dem Markerwort (.q), traegt der Markerstrich allein."""
+    tag, attrs, inner = m.group(1), m.group(2) or "", m.group(3)
+    if "dotw" in inner or "nodot" in attrs:
+        return m.group(0)
+    t = re.search(r'((?:\s*</[a-z0-9]+>)*)\s*$', inner)
+    core, closers = inner[:t.start()], t.group(1)
+    text = html.unescape(re.sub(r'<[^>]+>', '', core)).strip()
+    if not text or text[-1] in "?!:":
+        return m.group(0)
+    if core.endswith("."):
+        core, text = core[:-1], text[:-1]
+    if closers.strip():            # letztes Wort steckt im Markerwort: kein zusaetzlicher Punkt
+        return f"<{tag}{attrs}>{core}{closers}</{tag}>"
+    if not text or not (text[-1].isalnum() or text[-1] == ")"):
+        return f"<{tag}{attrs}>{core}</{tag}>"
+    w = re.search(r'([^\s<>]+)$', core)
+    if not w:
+        return f"<{tag}{attrs}>{core}</{tag}>"
+    return f'<{tag}{attrs}>{core[:w.start()]}<span class="dotw">{w.group(1)}</span></{tag}>'
+
+
+_HEAD_RE = re.compile(r'<(h[12])(\s[^>]*)?>(.*?)</\1>', re.S)
+_INLINE_SCRIPT_RE = re.compile(r'<script(?![^>]*\ssrc=)(?![^>]*application/(?:ld\+)?json)[^>]*>(.*?)</script>', re.S)
+
+
+def _sha256(text):
+    return "'sha256-" + base64.b64encode(hashlib.sha256(text.encode("utf-8")).digest()).decode("ascii") + "'"
+
+
+# Zusaetzliche CSP-Quellen einzelner Seiten (alle anderen Seiten laden nichts von Dritten).
+# Bild freistellen: Bibliotheken und Modelle kommen von jsDelivr, staticimgly und Hugging Face,
+# siehe SECURITY.md (kein SRI moeglich, weil die ESM-Buendel ihre Teile dynamisch nachladen).
+CSP_EXTRA = {
+    "/creator/bild-freistellen/": {
+        "script-src": ["https://cdn.jsdelivr.net", "'unsafe-eval'", "'wasm-unsafe-eval'", "blob:"],
+        "connect-src": ["https://cdn.jsdelivr.net", "https://staticimgly.com", "https://huggingface.co",
+                        "https://*.huggingface.co", "https://*.hf.co", "blob:", "data:"],
+        "img-src": ["blob:"],
+        "worker-src": ["blob:"],
+    },
+}
+NL_FORM_ORIGIN = "https://this-is-vegan.us19.list-manage.com"
+
+
+def build_csp(path, css, doc):
+    """Content-Security-Policy als <meta> (GitHub Pages kann keine Header setzen).
+    Skripte und das eine <style> sind per SHA-256 freigegeben, es gibt kein 'unsafe-inline'."""
+    own = ["'self'"] + ([ASSET_ORIGIN] if ASSET_ORIGIN else [])
+    pol = {
+        "default-src": ["'none'"],
+        "script-src": own + sorted({_sha256(s) for s in _INLINE_SCRIPT_RE.findall(doc) if s.strip()}),
+        "style-src": [_sha256(css)],
+        "img-src": own + ["data:"],
+        "font-src": list(own),
+        "connect-src": list(own),
+        "form-action": [NL_FORM_ORIGIN, MAIN_SITE],
+        "base-uri": ["'none'"],
+    }
+    for k, v in CSP_EXTRA.get(path, {}).items():
+        pol.setdefault(k, [])
+        pol[k] += [x for x in v if x not in pol[k]]
+    return "; ".join(k + " " + " ".join(v) for k, v in pol.items())
+
+
 def page(title, desc, path, body, jsonld=None, og_type="website", og_image=None):
     canonical = abs_url(path)
     if og_image is None:
         og_image = OG_MAP.get(path)
-    # Hero-Emblem nur auf den Tool-Landingpages (genau die Pfade in OG_MAP):
-    # die Tool-Illustration als rundes Bild am Anfang des Heros einfügen.
-    if path in OG_MAP and '<section class="hero' in body:
-        gt = body.find(">", body.find('<section class="hero'))
-        if gt != -1:
-            body = body[:gt + 1] + "\n  " + hero_illu(OG_MAP[path]) + body[gt + 1:]
-    # Verwandte Tools + Magazin-Artikel vor dem Support-Block (nur Landingpages)
-    if path in OG_MAP:
+    # Verwandte Tools + Magazin-Artikel vor den Hinweiszeilen (nur Tool-Landingpages, nicht der Hub)
+    if path in OG_MAP and path != "/":
         ex = page_extras(OG_MAP[path])
-        if ex and '<section class="support">' in body:
-            body = body.replace('<section class="support">', ex + '<section class="support">', 1)
+        if ex and '<div class="strips">' in body:
+            body = body.replace('<div class="strips">', ex + '<div class="strips">', 1)
     body = place_units(body, path)
+    # Breadcrumb wandert aus dem Inhalt in die Bereichszeile unter der Navigation
+    crumbs_inner = ""
+    m = re.search(r'<nav class="crumbs" aria-label="Breadcrumb">(.*?)</nav>\n?', body, re.S)
+    if m:
+        crumbs_inner = m.group(1)
+        body = body[:m.start()] + body[m.end():]
+    # Tool-eigenes CSS aus dem Inhalt ins eine <style> im Kopf ziehen (ein Hash in der CSP)
+    extra_css = "".join(re.findall(r'<style>(.*?)</style>', body, re.S))
+    body = re.sub(r'<style>.*?</style>\n?', '', body, flags=re.S)
+    body = _HEAD_RE.sub(_dot_heading, body)
+    css = CSS + "".join(mod.strip() for marks, mod in CSS_MODULES if any(k in body for k in marks)) + extra_css
     if og_image:
         og_url = abs_url(f"/og/{og_image}.png")
         og_alt = esc(title)
@@ -1614,38 +2018,38 @@ def page(title, desc, path, body, jsonld=None, og_type="website", og_image=None)
     ld = ""
     if jsonld:
         for block in jsonld:
-            ld += '<script type="application/ld+json">' + json.dumps(block, ensure_ascii=False) + "</script>\n"
-    fonts = (
-        f'<link rel="preload" href="{url("/fonts/bricolage-latin.woff2")}" as="font" type="font/woff2" crossorigin>\n'
-        f'<link rel="preload" href="{url("/fonts/fraunces-latin.woff2")}" as="font" type="font/woff2" crossorigin>'
+            ld += '<script type="application/ld+json">' + json.dumps(block, ensure_ascii=False).replace("</", "<\\/") + "</script>\n"
+    # Preload nur fuer das, was im ersten Bildschirm steht: Display (H1), Text 400 und 600 (Navigation, Labels)
+    fonts = "\n".join(
+        f'<link rel="preload" href="{url("/fonts/" + f)}" as="font" type="font/woff2" crossorigin>'
+        for f in ("fraunces-var.woff2", "inter-400.woff2", "inter-600.woff2")
     )
     # Globale Teilen-Leiste (Desktop seitlich, Mobil unten), serverseitig befüllt.
     ptitle = title.split(" | ")[0].split(" – ")[0].strip()
     sh_txt = urllib.parse.quote(ptitle + " – " + canonical)
     sh_url = urllib.parse.quote(canonical, safe="")
-    _wa = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>'
-    _ml = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>'
-    _fb = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M14.5 9H17V6h-2.5C12.6 6 11 7.6 11 9.5V12H8.5v3H11v6h3v-6h2.3l.7-3H14V9.7c0-.4.3-.7.7-.7z"/></svg>'
-    _cp = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 15l6-6M10.5 6.5l1-1a4 4 0 0 1 6 6l-1 1M13.5 17.5l-1 1a4 4 0 0 1-6-6l1-1"/></svg>'
     sharebar = (
         '<div class="pshare" aria-label="Diese Seite teilen"><span class="sl">Teilen</span>'
-        f'<a class="pshb wa" target="_blank" rel="noopener" aria-label="Per WhatsApp teilen" href="https://wa.me/?text={sh_txt}">{_wa}</a>'
-        f'<a class="pshb ml" aria-label="Per Mail teilen" href="mailto:?subject={urllib.parse.quote(ptitle)}&body={sh_txt}">{_ml}</a>'
-        f'<a class="pshb fb" target="_blank" rel="noopener" aria-label="Auf Facebook teilen" href="https://www.facebook.com/sharer/sharer.php?u={sh_url}">{_fb}</a>'
-        f'<a class="pshb cp" aria-label="Link kopieren" href="#" data-u="{canonical}">{_cp}</a></div>'
-        '<script>(function(){var c=document.querySelector(".pshb.cp");if(!c)return;c.addEventListener("click",function(e){e.preventDefault();var u=c.dataset.u;if(navigator.share){navigator.share({url:u}).catch(function(){});return;}if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(u);c.classList.add("done");setTimeout(function(){c.classList.remove("done");},1200);});})();</script>'
+        f'<a class="pshb wa" target="_blank" rel="noopener" aria-label="Per WhatsApp teilen" href="https://wa.me/?text={sh_txt}">{icon("whatsapp")}</a>'
+        f'<a class="pshb ml" aria-label="Per Mail teilen" href="mailto:?subject={urllib.parse.quote(ptitle)}&amp;body={sh_txt}">{icon("mail")}</a>'
+        f'<a class="pshb fb" target="_blank" rel="noopener" aria-label="Auf Facebook teilen" href="https://www.facebook.com/sharer/sharer.php?u={sh_url}">{icon("facebook")}</a>'
+        f'<a class="pshb cp" aria-label="Link kopieren" href="#" data-u="{canonical}">{icon("link")}</a></div>'
     )
-    return f"""<!DOCTYPE html>
+    doc = f"""<!DOCTYPE html>
 <html lang="de">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="__CSP__">
+<meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="google-site-verification" content="goDDojelnxvp5ZZ0cbrFsmKSMQ9wkDcZ-xnkVA3xXsA">
 <title>{esc(title)}</title>
 <meta name="description" content="{esc(desc)}">
 <link rel="canonical" href="{canonical}">
-<meta name="theme-color" content="#0a4a4a">
-<link rel="icon" href="{url('/favicon.svg')}" type="image/svg+xml">
+<meta name="theme-color" content="#F3EBE3">
+<link rel="icon" href="{url('/favicon.ico')}" sizes="any">
+<link rel="icon" href="{url('/favicon-32x32.png')}" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="{url('/apple-touch-icon.png')}">
 <meta property="og:site_name" content="This Is Vegan Tools">
 <meta property="og:title" content="{esc(title)}">
 <meta property="og:description" content="{esc(desc)}">
@@ -1657,38 +2061,42 @@ def page(title, desc, path, body, jsonld=None, og_type="website", og_image=None)
 <meta name="twitter:title" content="{esc(title)}">
 <meta name="twitter:description" content="{esc(desc)}">
 {fonts}
-<style>{CSS}</style>
+<style>{css}</style>
 {ld}</head>
 <body>
-<div class="wrap">
+{ICON_SPRITE}
+{render_header(crumbs_inner)}
+<main id="inhalt"><div class="wrap">
 {body}
-</div>
+</div></main>
+{render_footer()}
 {sharebar}
 {nl_popup()}
+<script>{SITE_JS}</script>
 <script src="{url('/webmcp.js')}" defer></script>
 </body>
 </html>"""
+    assert ' style="' not in doc, f"Inline-Style auf {path}: die CSP laesst keine style-Attribute zu"
+    return doc.replace("__CSP__", esc(build_csp(path, css, doc)), 1)
 
 
-def site_header(subtitle, tagline="Gratis · ohne Anmeldung"):
-    return f"""<header class="site">
-  <a class="brand" href="{url('/')}" aria-label="This Is Vegan, zur Tool-Übersicht">
-    <img class="logo" src="{url('/logo-tiv.png')}" alt="This Is Vegan" width="180" height="68">
-  </a>
-  <div class="free">{esc(tagline)}</div>
-</header>"""
+def site_header(subtitle, tagline=""):
+    """Der Kopf entsteht zentral in page() (render_header). Die Funktion bleibt, damit die
+    Seiten-Bauer unveraendert `site_header(...) + inhalt + site_footer(...)` schreiben koennen."""
+    return ""
 
 
 SUPPORT_BLOCK = f"""
 <section class="support">
+  <span class="sticker">Gratis</span>
   <h2>Unsere Tools sind und bleiben gratis.</h2>
-  <p>Wir bauen sie aus Überzeugung, ohne Anmeldung und ohne Bezahlschranke. Wenn sie dir helfen, freuen wir uns, wenn du This Is Vegan folgst oder die Redaktion unterstützt. Genau das hält das Projekt am Leben.</p>
+  <p>Wir bauen sie aus Überzeugung, ohne Anmeldung und ohne Bezahlschranke. Wenn sie dir helfen, freuen wir uns, wenn du <em>This Is Vegan</em> folgst oder die Redaktion unterstützt. Genau das hält das Projekt am Leben.</p>
   <div class="slabel">Folge uns</div>
   <div class="sicons">
-    <a class="sicon" href="https://www.instagram.com/thisisvegan.magazin/" aria-label="Instagram" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="18" height="18" rx="5.5"/><circle cx="12" cy="12" r="4"/><circle cx="17.4" cy="6.6" r="1.1" fill="currentColor" stroke="none"/></svg></a>
-    <a class="sicon" href="https://www.youtube.com/@thisisvegan" aria-label="YouTube" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2.5" y="5.5" width="19" height="13" rx="4"/><path d="M10.5 9.2l4.2 2.8-4.2 2.8z" fill="currentColor" stroke="none"/></svg></a>
-    <a class="sicon" href="https://chat.whatsapp.com/LWHZUiMm2e53IdlvQ91fia" aria-label="WhatsApp-Newsletter" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></a>
-    <a class="sicon" href="{MAIN_SITE}/podcast/" aria-label="PLANTBASED Podcast" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v4M8.5 21h7"/></svg></a>
+    <a class="sicon" href="https://www.instagram.com/thisisvegan.magazin/" aria-label="Instagram" target="_blank" rel="noopener">{icon("instagram")}</a>
+    <a class="sicon" href="https://www.youtube.com/@thisisvegan" aria-label="YouTube" target="_blank" rel="noopener">{icon("youtube")}</a>
+    <a class="sicon" href="https://chat.whatsapp.com/LWHZUiMm2e53IdlvQ91fia" aria-label="WhatsApp-Newsletter" target="_blank" rel="noopener">{icon("whatsapp")}</a>
+    <a class="sicon" href="{MAIN_SITE}/podcast/" aria-label="PLANTBASED Podcast" target="_blank" rel="noopener">{icon("podcast")}</a>
   </div>
   <div class="slabel">Oder unterstütz die Redaktion</div>
   <div class="amts">
@@ -1700,19 +2108,13 @@ SUPPORT_BLOCK = f"""
   </div>
 </section>"""
 
-_SVG_DEALS = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-              'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
-              '<path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/>'
-              '<line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>')
-_SVG_HEART = ('<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
-              'stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
-              '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78'
-              'l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>')
+_SVG_DEALS = icon("bag")
+_SVG_HEART = icon("heart")
 
 STOERER_DEALS = (
     f'<a class="stoerer stoerer-deals" href="{MAIN_SITE}/community-deals/" target="_blank" rel="noopener">'
     f'{_SVG_DEALS}'
-    '<span><strong>Community Deals</strong>Aktuelle vegane Angebote &amp; Rabatte entdecken</span>'
+    '<span><strong>Community Deals</strong>Aktuelle vegane Angebote und Rabattcodes</span>'
     '<span class="sarr">&#8594;</span>'
     '</a>'
 )
@@ -1725,194 +2127,122 @@ STOERER_SPENDEN = (
 )
 
 
-
 def site_footer(meta, full_disclaimer=True):
+    """Seitenende im Inhalt: Hinweiszeilen, Unterstuetzen-Kasten, Pflicht-Hinweis.
+    Der eigentliche Fuss (dunkel, wie auf der Hauptseite) kommt aus render_footer() in page()."""
     stand = german_date(meta["lastUpdated"])
     if full_disclaimer:
         disc = '<p class="disc"><b>Angaben ohne Gewähr.</b> Die Einordnungen dienen der Orientierung. Bei vielen Stoffen hängt die Herkunft vom Hersteller ab und ist auf der Verpackung nicht erkennbar. Im Zweifel beim Hersteller nachfragen oder auf ein Vegan-Siegel achten. Klärhilfen, die im Endprodukt nicht mehr enthalten sind, müssen nicht deklariert werden.</p>'
     else:
         disc = f'<p class="disc">Alle Tools sind kostenlos, laufen direkt im Browser und speichern nichts. Stand: {esc(stand)}.</p>'
-    return STOERER_DEALS + STOERER_SPENDEN + SUPPORT_BLOCK + f"""
-<footer class="site">
-<div class="frow">
-  <a href="{MAIN_SITE}/" aria-label="This Is Vegan"><img class="flogo" src="{url('/logo-tiv.png')}" alt="This Is Vegan" width="160" height="60"></a>
-  <div class="flinks">
-    <a href="{url('/')}">Alle Tools</a>
-    <a href="{MAIN_SITE}/">Zum Magazin</a>
-    <a href="{MAIN_SITE}/impressum/">Impressum</a>
-    <a href="{MAIN_SITE}/datenschutzerklaerung/">Datenschutz</a>
-  </div>
-</div>
-{disc}
-</footer>"""
+    return '<div class="strips">' + STOERER_DEALS + STOERER_SPENDEN + '</div>' + SUPPORT_BLOCK + "\n" + disc
 
 
 # ---------------------------------------------------------------- pages
 
 
+HUB_JS = """(function(){
+var q=document.getElementById('toolq');if(!q)return;
+var cards=[].slice.call(document.querySelectorAll('.toolcard[data-k]')),secs=[].slice.call(document.querySelectorAll('.hubsec')),none=document.getElementById('toolnone'),cnt=document.getElementById('toolcount');
+function norm(s){return s.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g,'');}
+q.addEventListener('input',function(){
+var v=norm(q.value.trim()),n=0;
+cards.forEach(function(c){var hit=!v||norm(c.textContent+' '+c.dataset.k).indexOf(v)>-1;c.hidden=!hit;if(hit)n++;});
+secs.forEach(function(s){s.hidden=!s.querySelector('.toolcard:not([hidden])');});
+none.hidden=n>0;cnt.textContent=v?(n+(n===1?' Tool passt':' Tools passen')):'';
+});
+})();"""
+
+
 def build_hub(meta, adds, ings, nutrients):
     counts = {s: sum(1 for a in adds if a["status"] == s) for s in ("yes", "no", "maybe")}
-    body = site_header("Tools", "Gratis · ohne Anmeldung") + f"""
+    # (Titel, Pfad, ein Satz Nutzen, Linktext, Suchwoerter, neu?)
+    groups = [
+        ("alltag", "Alltag", "Supermarkt, Küche, Kleiderschrank: schnell prüfen, was vegan ist und was du stattdessen nimmst.", [
+            ("E-Nummern-Checker", "/e-nummern/", f"E-Nummer oder Zutat eingeben und sofort sehen, ob einer der {len(adds)} Zusatzstoffe vegan ist.", "Jetzt prüfen", "zusatzstoff e471 e120 zutatenliste", False),
+            ("Ist das vegan?", FOOD_BASE, "Lebensmittel eingeben und sofort sehen, ob es vegan ist und wo die versteckten tierischen Zutaten lauern, von Wein bis Gummibärchen.", "Lebensmittel prüfen", "lebensmittel check wein brot gummibaerchen", False),
+            ("Versteckte tierische Zutaten", VZUT_BASE, "Gelatine, Karmin, Molke, Lab: welche Zutaten heimlich tierisch sind, was dahintersteckt und wo du sie findest.", "Zutat enttarnen", "gelatine karmin molke lab zutaten", True),
+            ("Ist mein Getränk vegan?", GET_BASE, "Wein, Bier, Sekt und Spirituosen im Check, samt der versteckten Klärhilfen wie Hausenblase und Gelatine.", "Getränk prüfen", "wein bier sekt saft klaerung", True),
+            ("Vegan-Ersatz-Finder", ERSATZ_BASE, f"Zutat eingeben und die besten veganen Alternativen sehen, mit Menge und Einsatzzweck, für {len(ings)} Zutaten von Ei bis Gelatine.", "Ersatz finden", "ersetzen ei butter milch sahne kaese backen", False),
+            ("Vegane Einkaufsliste", EINK_BASE, "Die komplette Starter-Küche zum Abhaken, Kopieren und Drucken: Basics, Eiweiß, Milchersatz und Co. nach Kategorien.", "Liste öffnen", "einkaufen einkaufszettel starter vorrat", True),
+            ("Saisonkalender", SAISON_BASE, "Monat wählen und sehen, welches Obst und Gemüse regional gerade Saison hat, frisch vom Feld oder aus dem Lager.", "Saison checken", "obst gemuese regional monat", False),
+            ("Vegane Materialien", MAT_BASE, "Leder, Wolle, Seide oder doch Kork und Apfelleder: welche Stoffe tierisch sind und welche vegane Alternative es gibt.", "Material checken", "leder wolle seide daunen mode kleidung", True),
+        ]),
+        ("ernaehrung", "Ernährung & Rechner", "Bedarf, Protein und Klimabilanz in Zahlen.", [
+            ("Nährstoff-Rechner", NAEHR_BASE, "Gewicht und Aktivität eingeben und sofort sehen, wie viel Protein, B12, Jod, Eisen, Zink, Omega-3 und Calcium du brauchst.", "Bedarf berechnen", "b12 eisen jod zink omega calcium supplement", False),
+            ("Protein-Tabelle", PROT_BASE, "Die proteinreichsten pflanzlichen Lebensmittel, durchsuchbar und sortierbar, mit Eiweiß pro 100 Gramm.", "Protein finden", "eiweiss tofu linsen seitan", False),
+            ("Protein pro Mahlzeit", MEAL_BASE, "Stell deine Mahlzeit aus pflanzlichen Lebensmitteln zusammen und sieh sofort, wie viel Protein zusammenkommt.", "Mahlzeit rechnen", "eiweiss rechner tagesziel", False),
+            ("Pflanzendrink-Vergleich", PFLANZ_BASE, "Hafer, Soja, Mandel und Co. im Vergleich: welcher Drink für Kaffee, Backen, Protein oder Klima am besten passt.", "Drink finden", "hafermilch sojamilch mandelmilch barista", False),
+            ("Impact-Rechner", IMPACT_BASE, "Zeitraum eingeben und sehen, was deine vegane Ernährung bewegt: Tiere, CO2, Wasser und Ackerland.", "Wirkung sehen", "tiere co2 wasser land wirkung", False),
+            ("CO2-Fußabdruck", CO2_BASE, "Der Klima-Fußabdruck von Lebensmitteln im Vergleich, tierisch gegen pflanzlich, in kg CO2 pro Kilo.", "Klimabilanz sehen", "klima treibhausgas rindfleisch vergleich", False),
+        ]),
+        ("unterwegs", "Unterwegs", "Für die Reise, das Restaurant und das Gespräch am Familientisch.", [
+            ("Vegan auf Reisen", REISE_BASE, "„Ich bin vegan“ und die wichtigsten Sätze in 12 Sprachen, zum Vorlesen oder Zeigen im Restaurant.", "Spickzettel öffnen", "urlaub restaurant sprache uebersetzung englisch spanisch", True),
+            ("Vegan-Vokabeln", VOK_BASE, "Begriffe rund um Tierschutz und Veganismus in 12 Sprachen lernen, mit Karteikarten, Quiz und Glossar.", "Vokabeln lernen", "sprachen glossar lernen quiz", True),
+            ("Veganizer", VEG_BASE, "Ruhige, fundierte Antworten auf die häufigsten Sprüche gegen Veganer, mit Studien und Links, zum Teilen per WhatsApp.", "Onkel Bernd kontern", "argumente sprueche antworten konter diskussion", False),
+        ]),
+        ("creator", "Creator", "Für vegane, Tierschutz- und Food-Accounts auf Instagram, TikTok und Co.", [
+            ("Schriftarten-Generator", FONT_BASE, "Text in 18 Stilen kopieren: fett, kursiv, Schreibschrift, durchgestrichen, kopfüber und mehr.", "Schrift stylen", "fonts bio caption instagram", False),
+            ("Bild freistellen", FREI_BASE, "Hintergrund automatisch entfernen, komplett im Browser und ohne Upload, als transparentes PNG.", "Bild freistellen", "hintergrund entfernen png produktbild", False),
+            ("Hashtag-Helfer", HASH_BASE, "Kuratierte vegane Hashtag-Sets nach Thema, auf Deutsch und Englisch, zum Auswählen und Kopieren.", "Hashtags finden", "hashtags reichweite instagram tiktok", False),
+            ("Creator-Bereich", CREATOR_BASE, "Alle Tools für deinen veganen Account an einem Ort.", "Bereich ansehen", "creator social media", False),
+        ]),
+    ]
+    total = sum(len(g[3]) for g in groups) - 1  # der Creator-Bereich ist eine Übersicht, kein eigenes Tool
+    secs = ""
+    for gid, gtitle, gdesc, tools in groups:
+        cards = "".join(
+            f'''
+      <a class="toolcard" href="{url(p)}" data-k="{esc(kw)}">
+        <h3>{esc(t)}{' <span class="badge">Neu</span>' if new else ''}</h3>
+        <p>{esc(d)}</p>
+        <span class="meta">{esc(cta)} →</span>
+      </a>''' for t, p, d, cta, kw, new in tools
+        )
+        secs += f'''
+<section class="hubsec" id="{gid}">
+  <div class="hubsec__head">
+    <h2>{esc(gtitle)}</h2>
+    <p>{esc(gdesc)}</p>
+  </div>
+  <div class="toolcards">{cards}
+  </div>
+</section>
+'''
+    jump = "".join(f'<a class="chip" href="#{gid}">{esc(gtitle)}</a>' for gid, gtitle, _, _ in groups)
+    body = site_header("Tools") + f"""
 <section class="hero left">
   <div class="eyebrow">Kleine Helfer für den veganen Alltag</div>
   <h1>Vegane <span class="q">Tools.</span></h1>
-  <p class="sub">Checker, Rechner und Helfer für die Fragen aus Supermarkt und Küche. Alles kostenlos, ohne Anmeldung, direkt im Browser, keine App nötig.</p>
-</section>
-
-<section class="section">
-  <div class="toolcards">
-    <a class="toolcard" href="{url('/e-nummern/')}">
-      <span class="badge">Live</span>
-      <h3>E-Nummern-Checker</h3>
-      <p>E-Nummer oder Zutat eingeben und sofort sehen, ob der Zusatzstoff vegan ist. {len(adds)} Zusatzstoffe: {counts['yes']} vegan, {counts['maybe']} herkunftsabhängig, {counts['no']} immer tierisch.</p>
-      <span class="meta">Jetzt prüfen →</span>
-    </a>
-    <a class="toolcard" href="{url(ERSATZ_BASE)}">
-      <span class="badge">Live</span>
-      <h3>Vegan-Ersatz-Finder</h3>
-      <p>Zutat eingeben und die besten veganen Alternativen sehen, mit Menge und Einsatzzweck. {len(ings)} Zutaten von Ei und Butter bis Käse und Gelatine.</p>
-      <span class="meta">Ersatz finden →</span>
-    </a>
-    <a class="toolcard" href="{url(NAEHR_BASE)}">
-      <span class="badge">Live</span>
-      <h3>Nährstoff-Rechner</h3>
-      <p>Gewicht und Aktivität eingeben und sofort sehen, wie viel Protein, B12, Jod, Eisen, Zink, Omega-3 und Calcium du brauchst, plus die besten pflanzlichen Quellen.</p>
-      <span class="meta">Bedarf berechnen →</span>
-    </a>
-    <a class="toolcard" href="{url(IMPACT_BASE)}">
-      <span class="badge">Live</span>
-      <h3>Impact-Rechner</h3>
-      <p>Sieh, was deine vegane Ernährung bewegt: gerettete Tiere, gespartes CO2, Wasser und Ackerland. Zeitraum eingeben, Ergebnis teilen.</p>
-      <span class="meta">Wirkung sehen →</span>
-    </a>
-    <a class="toolcard" href="{url(FOOD_BASE)}">
-      <span class="badge">Live</span>
-      <h3>Ist das vegan?</h3>
-      <p>Lebensmittel eingeben und sofort sehen, ob es vegan ist und wo die versteckten tierischen Zutaten lauern, von Wein bis Gummibärchen.</p>
-      <span class="meta">Lebensmittel prüfen →</span>
-    </a>
-    <a class="toolcard" href="{url(SAISON_BASE)}">
-      <span class="badge">Live</span>
-      <h3>Saisonkalender</h3>
-      <p>Monat wählen und sehen, welches Obst und Gemüse regional gerade Saison hat, frisch vom Feld oder aus dem Lager. Für jeden Monat eine eigene Übersicht.</p>
-      <span class="meta">Saison checken →</span>
-    </a>
-    <a class="toolcard" href="{url(PFLANZ_BASE)}">
-      <span class="badge">Live</span>
-      <h3>Pflanzendrink-Vergleich</h3>
-      <p>Hafer, Soja, Mandel und Co. im Vergleich: welcher Drink für Kaffee, Backen, Protein oder Klima am besten passt, mit Nährwerten.</p>
-      <span class="meta">Drink finden →</span>
-    </a>
-    <a class="toolcard" href="{url(PROT_BASE)}">
-      <span class="badge">Live</span>
-      <h3>Protein-Tabelle</h3>
-      <p>Die proteinreichsten pflanzlichen Lebensmittel, durchsuchbar und sortierbar, mit Eiweiß pro 100 Gramm. Von Tofu über Linsen bis Hanfsamen.</p>
-      <span class="meta">Protein finden →</span>
-    </a>
-    <a class="toolcard" href="{url(CO2_BASE)}">
-      <span class="badge">Live</span>
-      <h3>CO2-Fußabdruck</h3>
-      <p>Der Klima-Fußabdruck von Lebensmitteln im Vergleich, tierisch gegen pflanzlich, in kg CO2 pro Kilo. Auf Basis großer Ökobilanz-Daten.</p>
-      <span class="meta">Klimabilanz sehen →</span>
-    </a>
-    <a class="toolcard" href="{url(MEAL_BASE)}">
-      <span class="badge">Live</span>
-      <h3>Protein pro Mahlzeit</h3>
-      <p>Stell deine Mahlzeit aus pflanzlichen Lebensmitteln zusammen und sieh sofort, wie viel Protein zusammenkommt und wie viel vom Tagesziel.</p>
-      <span class="meta">Mahlzeit rechnen →</span>
-    </a>
-    <a class="toolcard" href="{url(VEG_BASE)}">
-      <span class="badge">Live</span>
-      <h3>Veganizer</h3>
-      <p>Schlagfertige, fundierte Antworten auf die häufigsten Sprüche gegen Veganer, mit Studien und Links, zum Teilen per WhatsApp. Plus Quiz zum Üben.</p>
-      <span class="meta">Onkel Bernd kontern →</span>
-    </a>
-    <a class="toolcard" href="{url(VZUT_BASE)}">
-      <span class="badge">Neu</span>
-      <h3>Versteckte tierische Zutaten</h3>
-      <p>Gelatine, Karmin, Molke, Lab: welche Zutaten heimlich tierisch sind, was dahintersteckt und wo du sie findest. Mit pflanzlicher Alternative.</p>
-      <span class="meta">Zutat enttarnen →</span>
-    </a>
-    <a class="toolcard" href="{url(REISE_BASE)}">
-      <span class="badge">Neu</span>
-      <h3>Vegan auf Reisen</h3>
-      <p>„Ich bin vegan“ und die wichtigsten Sätze in 12 Sprachen, zum Vorlesen oder Zeigen. Damit im Urlaub klar ist, was auf den Teller darf.</p>
-      <span class="meta">Spickzettel öffnen →</span>
-    </a>
-    <a class="toolcard" href="{url(GET_BASE)}">
-      <span class="badge">Neu</span>
-      <h3>Ist mein Getränk vegan?</h3>
-      <p>Wein, Bier, Sekt und Spirituosen im Check, samt der versteckten Klärhilfen wie Hausenblase und Gelatine. Plus, wie du veganen Wein erkennst.</p>
-      <span class="meta">Getränk prüfen →</span>
-    </a>
-    <a class="toolcard" href="{url(MAT_BASE)}">
-      <span class="badge">Neu</span>
-      <h3>Vegane Materialien</h3>
-      <p>Leder, Wolle, Seide oder doch Kork und Apfelleder? Welche Stoffe tierisch sind und welche vegane Alternative es gibt, von Mode bis Accessoires.</p>
-      <span class="meta">Material checken →</span>
-    </a>
-    <a class="toolcard" href="{url(EINK_BASE)}">
-      <span class="badge">Neu</span>
-      <h3>Vegane Einkaufsliste</h3>
-      <p>Die komplette Starter-Küche zum Abhaken: Basics, Eiweiß, Milchersatz und Co. nach Kategorien. Hak ab, was du hast, kopier oder druck den Rest.</p>
-      <span class="meta">Liste öffnen →</span>
-    </a>
-    <a class="toolcard" href="{url(VOK_BASE)}">
-      <span class="badge">Neu</span>
-      <h3>Vegan-Vokabeln</h3>
-      <p>Begriffe rund um Tierschutz und Veganismus in 12 Sprachen lernen, mit Erklärung. Karteikarten zum Üben, Quiz zum Testen und ein Glossar zum Nachschlagen.</p>
-      <span class="meta">Vokabeln lernen →</span>
-    </a>
-    <div class="toolcard soon">
-      <span class="badge">In Arbeit</span>
-      <h3>Mehr Tools kommen</h3>
-      <p>Wir bauen die Tool-Sammlung Stück für Stück aus. Wenn dir ein Tool fehlt, das dir den veganen Alltag leichter machen würde, sag uns Bescheid.</p>
-      <span class="meta">Bald verfügbar</span>
-    </div>
+  <p class="sub">{total} Checker, Rechner und Helfer für die Fragen aus Supermarkt und Küche. Alles kostenlos, ohne Anmeldung, direkt im Browser, keine App nötig.</p>
+  <div class="hubtools">
+    <label class="hubfind"><span class="sr">Tool suchen</span>{icon("search")}<input id="toolq" type="search" autocomplete="off" placeholder="Tool suchen, z. B. Protein oder Wein"></label>
+    {jump}
   </div>
+  <p class="sub--hint" id="toolcount" aria-live="polite"></p>
 </section>
-
-<section class="section">
-  <h2>Für Content Creator</h2>
-  <p class="lead">Eigener Bereich für vegane, Tierschutz- und Food-Accounts auf Instagram, TikTok und Co.</p>
-  <div class="toolcards">
-    <a class="toolcard" href="{url(FONT_BASE)}">
-      <span class="badge">Live</span>
-      <h3>Schriftarten-Generator</h3>
-      <p>Text in 18 Stilen kopieren: fett, kursiv, Schreibschrift, durchgestrichen, kopfüber und mehr, plus vegane Deko und Trenner für Bio und Caption.</p>
-      <span class="meta">Schrift stylen →</span>
-    </a>
-    <a class="toolcard" href="{url(FREI_BASE)}">
-      <span class="badge">Live</span>
-      <h3>Bild freistellen</h3>
-      <p>Hintergrund automatisch entfernen, komplett im Browser, ohne Upload. Transparentes PNG für Posts und Produktbilder, kostenlos und privat.</p>
-      <span class="meta">Bild freistellen →</span>
-    </a>
-    <a class="toolcard" href="{url(HASH_BASE)}">
-      <span class="badge">Live</span>
-      <h3>Hashtag-Helfer</h3>
-      <p>Kuratierte vegane Hashtag-Sets nach Thema, auf Deutsch und Englisch. Auswählen, kopieren, mehr Reichweite für deine Posts.</p>
-      <span class="meta">Hashtags finden →</span>
-    </a>
-    <a class="toolcard" href="{url(CREATOR_BASE)}">
-      <span class="badge">Neu</span>
-      <h3>Creator-Bereich</h3>
-      <p>Alle Tools für deinen veganen Account an einem Ort. Wir bauen den Bereich Stück für Stück aus.</p>
-      <span class="meta">Bereich ansehen →</span>
-    </a>
-  </div>
-</section>
+{secs}
+<p class="hubnone" id="toolnone" hidden>Dazu gibt es noch kein Tool. Wenn dir eins fehlt, das dir den veganen Alltag leichter machen würde, <a class="tl" href="{MAIN_SITE}/kontakt/">sag uns Bescheid</a>.</p>
 
 <section class="section">
   <h2>Mehr von This Is Vegan</h2>
-  <p class="lead">Die Tools gehören zum This-Is-Vegan-Magazin. Dort findest du Tests, Guides und Rezepte rund um den veganen Alltag.</p>
+  <p class="lead">Die Tools gehören zum <em>This-Is-Vegan</em>-Magazin. Dort findest du Tests, Guides und Rezepte rund um den veganen Alltag. Wir bauen die Tool-Sammlung Stück für Stück aus. Wenn dir ein Tool fehlt, <a href="{MAIN_SITE}/kontakt/">sag uns Bescheid</a>.</p>
   <div class="linklist">
 """ + "\n".join(
         f'    <a href="{href}">{esc(t)}<span class="arrow">→</span></a>' for t, href in READ_MORE
     ) + f"""
+    <a href="{MAIN_SITE}/">Zum Magazin<span class="arrow">→</span></a>
   </div>
 </section>
-""" + site_footer(meta, full_disclaimer=False)
+
+<aside class="nlline" aria-labelledby="nlline-h">
+  <div>
+    <h2 class="nodot" id="nlline-h">Der Newsletter</h2>
+    <p>Einmal pro Woche das Beste aus dem Magazin: Recherchen, Tests und Rezepte. Kostenlos, jederzeit abbestellbar.</p>
+  </div>
+  <a class="btn" href="{NEWSLETTER_URL}">Newsletter abonnieren →</a>
+</aside>
+""" + site_footer(meta, full_disclaimer=False) + f"\n<script>{HUB_JS}</script>"
 
     jsonld = [
         {
@@ -2064,7 +2394,7 @@ def build_checker(meta, adds):
     items = "\n".join(
         f'    <a class="item {a["status"]}" href="{url("/e-nummern/" + slug(a["code"]) + "/")}">'
         f'<span class="bar"></span><div><div class="en">{esc(a["code"])}</div>'
-        f'<div class="nm">{esc(a["name"])}</div></div></a>'
+        f'<div class="nm">{esc(a["name"])}</div></div><span class="st">{LABEL[a["status"]]["t"]}</span></a>'
         for a in sorted_adds
     )
     compact = [
@@ -2075,7 +2405,7 @@ def build_checker(meta, adds):
         }
         for a in adds
     ]
-    js = CHECKER_JS.replace("__DATA__", json.dumps(compact, ensure_ascii=False, separators=(",", ":")))
+    js = CHECKER_JS.replace("__DATA__", js_json(compact))
     counts = {s: sum(1 for a in adds if a["status"] == s) for s in ("yes", "no", "maybe")}
 
     body = site_header("E-Nummern-Checker") + f"""
@@ -2224,7 +2554,7 @@ def build_detail(a, meta, adds):
     rel_html = "\n".join(
         f'    <a class="item {x["status"]}" href="{url("/e-nummern/" + slug(x["code"]) + "/")}">'
         f'<span class="bar"></span><div><div class="en">{esc(x["code"])}</div>'
-        f'<div class="nm">{esc(x["name"])}</div></div></a>'
+        f'<div class="nm">{esc(x["name"])}</div></div><span class="st">{LABEL[x["status"]]["t"]}</span></a>'
         for x in rel
     )
     # pro Seite zwei wechselnde Magazin-Links, damit nicht jede Seite identisch verlinkt
@@ -2245,8 +2575,8 @@ def build_detail(a, meta, adds):
   <h1 class="detail">Ist {esc(code)} <span class="q">vegan?</span></h1>
 </section>
 
-<div id="result" style="margin:26px 0 0;max-width:620px">
-  <div class="card" style="animation:none">
+<div class="result--static" id="result">
+  <div class="card">
     <div class="verdict {status}">
       <div class="mark">{L["icon"]}</div>
       <div class="vtext">{L["t"]}<small>{L["s"]}</small></div>
@@ -2327,7 +2657,7 @@ ERSATZ_POPULAR = ["Ei", "Butter", "Milch", "Schlagsahne", "Käse", "Gelatine"]
 def build_ersatz_hub(meta, ings):
     sorted_ings = sorted(ings, key=lambda x: x["name"].lower())
     items = "\n".join(
-        f'    <a class="item yes" href="{url(ERSATZ_BASE + i["slug"] + "/")}">'
+        f'    <a class="item" href="{url(ERSATZ_BASE + i["slug"] + "/")}">'
         f'<span class="bar"></span><div><div class="en">{esc(i["name"])}</div>'
         f'<div class="nm">{esc(i["category"])}</div></div></a>'
         for i in sorted_ings
@@ -2343,7 +2673,7 @@ def build_ersatz_hub(meta, ings):
         }
         for i in ings
     ]
-    js = ERSATZ_JS.replace("__DATA__", json.dumps(compact, ensure_ascii=False, separators=(",", ":")))
+    js = ERSATZ_JS.replace("__DATA__", js_json(compact))
     chips = "\n".join(f'    <button class="chip" data-c="{esc(c)}">{esc(c)}</button>' for c in ERSATZ_POPULAR)
 
     body = site_header("Vegan-Ersatz-Finder") + f"""
@@ -2432,7 +2762,7 @@ def build_ersatz_detail(ing, meta, ings):
     if len(related) < 4:
         related += [x for x in ings if x["slug"] != s and x not in related][: 4 - len(related)]
     rel_html = "\n".join(
-        f'    <a class="item yes" href="{url(ERSATZ_BASE + r["slug"] + "/")}">'
+        f'    <a class="item" href="{url(ERSATZ_BASE + r["slug"] + "/")}">'
         f'<span class="bar"></span><div><div class="en">{esc(r["name"])}</div>'
         f'<div class="nm">{esc(r["category"])}</div></div></a>'
         for r in related
@@ -2464,12 +2794,12 @@ def build_ersatz_detail(ing, meta, ings):
 <section class="hero left">
   <div class="eyebrow">{esc(ing["category"])} · vegan ersetzen</div>
   <h1 class="detail">{esc(name)} vegan <span class="q">ersetzen</span></h1>
-  <p class="sub" style="margin-left:0">{esc(intro)}</p>
+  <p class="sub">{esc(intro)}</p>
 </section>
 
-<div id="result" style="margin:20px 0 0;max-width:640px">
-  <div class="card" style="animation:none"><div class="card-body">
-    <div class="enum" style="font-size:22px">Die besten Alternativen</div>
+<div class="result--static" id="result">
+  <div class="card"><div class="card-body">
+    <div class="enum enum--sm">Die besten Alternativen</div>
     <div class="subs">
 {subs_html}
     </div>
@@ -2558,11 +2888,11 @@ def build_naehrstoff_hub(meta, nutrients):
         }
         for n in nutrients
     ]
-    js = NAEHR_JS.replace("__DATA__", json.dumps(compact, ensure_ascii=False, separators=(",", ":")))
+    js = NAEHR_JS.replace("__DATA__", js_json(compact))
 
     blurbs = "\n".join(
         f'  <p class="prose"><b>{esc(n["name"])}.</b> {esc(n["intro"])} '
-        f'<a href="{url(NAEHR_BASE + n["slug"] + "/")}" style="color:var(--green);font-weight:700;text-decoration:none">Mehr →</a></p>'
+        f'<a class="tl" href="{url(NAEHR_BASE + n["slug"] + "/")}">Mehr →</a></p>'
         for n in nutrients
     )
 
@@ -2603,9 +2933,9 @@ def build_naehrstoff_hub(meta, nutrients):
 
 <section class="section">
   <h2>Warum genau diese sieben?</h2>
-  <p class="lead">Die DGE nennt in ihrer <a href="https://www.dge.de/fileadmin/dok/wissenschaft/positionen/DGE_Position_Neubewertung_Vegane_Ern%C3%A4hrung_EU_2024_60-84.pdf" target="_blank" rel="noopener" style="color:var(--green);font-weight:700">Position zur veganen Ernährung (2024)</a> eine ganze Reihe potenziell kritischer Nährstoffe. Zwei stechen heraus: B12 musst du immer supplementieren, bei Jod empfiehlt die DGE Veganern meist ein Supplement. Protein, Eisen, Zink, Omega-3 und Calcium bekommst du mit guter Auswahl über das Essen.</p>
-  <p class="prose" style="max-width:640px;margin-top:10px">Ebenfalls auf der DGE-Liste stehen Selen, Riboflavin (Vitamin B2) und Vitamin D. Vitamin D betrifft alle, die wenig Sonne abbekommen, unabhängig von der Ernährung. Diese Nährstoffe sind im Rechner noch nicht drin.</p>
-  <div style="margin-top:16px;max-width:640px">
+  <p class="lead">Die DGE nennt in ihrer <a class="tl" href="https://www.dge.de/fileadmin/dok/wissenschaft/positionen/DGE_Position_Neubewertung_Vegane_Ern%C3%A4hrung_EU_2024_60-84.pdf" target="_blank" rel="noopener">Position zur veganen Ernährung (2024)</a> eine ganze Reihe potenziell kritischer Nährstoffe. Zwei stechen heraus: B12 musst du immer supplementieren, bei Jod empfiehlt die DGE Veganern meist ein Supplement. Protein, Eisen, Zink, Omega-3 und Calcium bekommst du mit guter Auswahl über das Essen.</p>
+  <p class="prose u-mt10">Ebenfalls auf der DGE-Liste stehen Selen, Riboflavin (Vitamin B2) und Vitamin D. Vitamin D betrifft alle, die wenig Sonne abbekommen, unabhängig von der Ernährung. Diese Nährstoffe sind im Rechner noch nicht drin.</p>
+  <div class="u-mt16">
 {blurbs}
   </div>
 </section>
@@ -2668,7 +2998,7 @@ def build_naehrstoff_detail(n, meta, nutrients):
     )
     related = [x for x in nutrients if x["slug"] != s]
     rel_html = "\n".join(
-        f'    <a class="item yes" href="{url(NAEHR_BASE + r["slug"] + "/")}">'
+        f'    <a class="item" href="{url(NAEHR_BASE + r["slug"] + "/")}">'
         f'<span class="bar"></span><div><div class="en">{esc(r["name"])}</div>'
         f'<div class="nm">{esc(r["unit"])}</div></div></a>'
         for r in related
@@ -2712,7 +3042,7 @@ def build_naehrstoff_detail(n, meta, nutrients):
 <section class="hero left">
   <div class="eyebrow">Vegan versorgt</div>
   <h1 class="detail">{esc(name)} <span class="q">vegan</span> decken</h1>
-  <p class="sub" style="margin-left:0">{esc(n["intro"])}</p>
+  <p class="sub">{esc(n["intro"])}</p>
 </section>
 
 <section class="section">
@@ -2807,7 +3137,7 @@ def build_food_hub(meta, foods):
     items = "\n".join(
         f'    <a class="item {f["status"]}" href="{url(FOOD_BASE + f["slug"] + "/")}">'
         f'<span class="bar"></span><div><div class="en">{esc(f["name"])}</div>'
-        f'<div class="nm">{esc(f["category"])}</div></div></a>'
+        f'<div class="nm">{esc(f["category"])}</div></div><span class="st">{FOOD_LABEL[f["status"]]["t"]}</span></a>'
         for f in sorted_foods
     )
     compact = [
@@ -2816,7 +3146,7 @@ def build_food_hub(meta, foods):
          "u": url(FOOD_BASE + f["slug"] + "/")}
         for f in foods
     ]
-    js = FOOD_JS.replace("__DATA__", json.dumps(compact, ensure_ascii=False, separators=(",", ":")))
+    js = FOOD_JS.replace("__DATA__", js_json(compact))
     chips = "\n".join(f'    <button class="chip" data-c="{esc(c)}">{esc(c)}</button>' for c in FOOD_POPULAR)
     counts = {s: sum(1 for f in foods if f["status"] == s) for s in ("yes", "no", "maybe")}
 
@@ -2909,7 +3239,7 @@ def build_food_detail(f, meta, foods):
     rel_html = "\n".join(
         f'    <a class="item {r["status"]}" href="{url(FOOD_BASE + r["slug"] + "/")}">'
         f'<span class="bar"></span><div><div class="en">{esc(r["name"])}</div>'
-        f'<div class="nm">{esc(r["category"])}</div></div></a>'
+        f'<div class="nm">{esc(r["category"])}</div></div><span class="st">{FOOD_LABEL[r["status"]]["t"]}</span></a>'
         for r in related
     )
 
@@ -2926,8 +3256,8 @@ def build_food_detail(f, meta, foods):
   <h1 class="detail">Ist {esc(name)} <span class="q">vegan?</span></h1>
 </section>
 
-<div id="result" style="margin:24px 0 0;max-width:620px">
-  <div class="card" style="animation:none">
+<div class="result--static" id="result">
+  <div class="card">
     <div class="verdict {status}">
       <div class="mark">{L["icon"]}</div>
       <div class="vtext">{L["t"]}<small>{L["s"]}</small></div>
@@ -2997,7 +3327,7 @@ IMPACT_BASE = "/impact-rechner/"
 
 
 def build_impact(meta):
-    js = IMPACT_JS.replace("__DATA__", json.dumps(meta["per_day"], ensure_ascii=False, separators=(",", ":")))
+    js = IMPACT_JS.replace("__DATA__", js_json(meta["per_day"]))
     body = site_header("Impact-Rechner") + f"""
 <nav class="crumbs" aria-label="Breadcrumb"><a href="{url('/')}">Tools</a><span>›</span>Impact-Rechner</nav>
 <section class="hero">
@@ -3015,12 +3345,12 @@ def build_impact(meta):
   </div>
 
   <div class="stats" id="stats"></div>
-  <div class="infobox" style="margin-left:auto;margin-right:auto"><b>So rechnen wir:</b> {esc(meta["methodik"])}</div>
+  <div class="infobox"><b>So rechnen wir:</b> {esc(meta["methodik"])}</div>
 </section>
 
 <section class="section">
   <h2>Warum jeder Tag zählt</h2>
-  <p class="prose">Diese Zahlen sind keine Abrechnung, sondern eine Erinnerung. Jede Mahlzeit ohne tierische Produkte senkt die Nachfrage, und Nachfrage ist am Ende das Einzige, worauf die Lebensmittelindustrie reagiert. Du musst nicht perfekt sein, damit sich etwas bewegt.</p>
+  <p class="prose">Die Zahlen sollen dir kein schlechtes Gewissen machen. Sie zeigen, was sich über die Zeit summiert. Jede Mahlzeit ohne tierische Produkte senkt die Nachfrage, und Nachfrage ist am Ende das Einzige, worauf die Lebensmittelindustrie reagiert. Du musst nicht perfekt sein, damit sich etwas bewegt.</p>
   <p class="prose">Teil dein Ergebnis mit Leuten, die noch zögern. Konkrete Zahlen überzeugen oft mehr als jedes Argument.</p>
 </section>
 
@@ -3082,7 +3412,7 @@ MONTH_ABBR = ["Jan", "Feb", "Mär", "Apr", "Mai", "Jun", "Jul", "Aug", "Sep", "O
 
 def _produce_cards(items, m):
     if not items:
-        return '<div class="empty" style="display:block">In diesem Monat ist regional nichts dabei.</div>'
+        return '<div class="empty show">In diesem Monat ist regional nichts dabei.</div>'
     out = []
     for d in items:
         lager = m not in d["f"] and m in d["l"]
@@ -3097,7 +3427,7 @@ def _produce_cards(items, m):
 
 def build_saison_hub(meta, produce):
     compact = [{"name": p["name"], "type": p["type"], "f": p["f"], "l": p["l"]} for p in produce]
-    js = SAISON_JS.replace("__DATA__", json.dumps(compact, ensure_ascii=False, separators=(",", ":")))
+    js = SAISON_JS.replace("__DATA__", js_json(compact))
     month_btns = "\n".join(
         f'    <button type="button" data-m="{i+1}">{MONTH_ABBR[i]}</button>' for i in range(12)
     )
@@ -3121,7 +3451,7 @@ def build_saison_hub(meta, produce):
   <h2 id="motitle">Saison</h2>
   <div class="subhead"><span class="swatch"></span>Gemüse</div>
   <div class="grid" id="gem"></div>
-  <div class="subhead"><span class="swatch" style="background:var(--terra)"></span>Obst</div>
+  <div class="subhead"><span class="swatch swatch--b"></span>Obst</div>
   <div class="grid" id="obs"></div>
   <div class="infobox">{esc(meta["disclaimer"])}</div>
 </section>
@@ -3129,7 +3459,7 @@ def build_saison_hub(meta, produce):
 <section class="section">
   <h2>Alle Monate</h2>
   <p class="lead">Jeder Monat hat seine eigene Saison-Seite mit allem, was frisch ist.</p>
-  <div class="linklist" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));display:grid">
+  <div class="linklist linklist--grid">
 {month_links}
   </div>
 </section>
@@ -3181,7 +3511,7 @@ def build_saison_month(idx, meta, produce):
 <section class="hero left">
   <div class="eyebrow">Saisonkalender</div>
   <h1 class="detail">Saison im <span class="q">{month}</span></h1>
-  <p class="sub" style="margin-left:0">Diese {len(in_season)} Obst- und Gemüsesorten haben im {month} in Deutschland regional Saison, frisch vom Feld oder aus heimischer Lagerung.</p>
+  <p class="sub">Diese {len(in_season)} Obst- und Gemüsesorten haben im {month} in Deutschland regional Saison, frisch vom Feld oder aus heimischer Lagerung.</p>
 </section>
 
 <section class="section">
@@ -3192,7 +3522,7 @@ def build_saison_month(idx, meta, produce):
 </section>
 
 <section class="section">
-  <div class="subhead"><span class="swatch" style="background:var(--terra)"></span>Obst</div>
+  <div class="subhead"><span class="swatch swatch--b"></span>Obst</div>
   <div class="grid">
 {_produce_cards(obs, m)}
   </div>
@@ -3209,7 +3539,7 @@ def build_saison_month(idx, meta, produce):
 <section class="section">
   <h2>Weiter im Jahr</h2>
   <div class="linklist">
-    <a href="{url(SAISON_BASE + MONTH_SLUGS[prev_i] + "/")}"><span class="arrow" style="transform:rotate(180deg)">→</span>{MONTHS[prev_i]}</a>
+    <a href="{url(SAISON_BASE + MONTH_SLUGS[prev_i] + "/")}"><span class="arrow arrow--back">→</span>{MONTHS[prev_i]}</a>
     <a href="{url(SAISON_BASE + MONTH_SLUGS[next_i] + "/")}">{MONTHS[next_i]}<span class="arrow">→</span></a>
   </div>
 </section>
@@ -3254,8 +3584,8 @@ def build_drink_hub(meta, drinks, usecases):
          "reason": d["reason"], "r": d["r"], "u": url(PFLANZ_BASE + d["slug"] + "/")}
         for d in drinks
     ]
-    js = PFLANZ_JS.replace("__DATA__", json.dumps(compact, ensure_ascii=False, separators=(",", ":")))
-    js = js.replace("__UC__", json.dumps(usecases, ensure_ascii=False, separators=(",", ":")))
+    js = PFLANZ_JS.replace("__DATA__", js_json(compact))
+    js = js.replace("__UC__", js_json(usecases))
     uc_btn_list = []
     for u in usecases:
         on = ' class="on"' if u["key"] == "kaffee" else ""
@@ -3275,17 +3605,17 @@ def build_drink_hub(meta, drinks, usecases):
   <div class="months" role="group" aria-label="Einsatzzweck wählen">
 {uc_btns}
   </div>
-  <p class="sub" id="uchint" style="margin-top:14px;font-size:15px;opacity:.7"></p>
+  <p class="sub sub--hint" id="uchint"></p>
 </section>
 
 <section class="listsec">
-  <div class="subs" id="drinkout" style="max-width:680px;margin:0 auto"></div>
-  <div class="infobox" style="margin-left:auto;margin-right:auto">{esc(meta["disclaimer"])}</div>
+  <div class="subs" id="drinkout"></div>
+  <div class="infobox">{esc(meta["disclaimer"])}</div>
 </section>
 
 <section class="section">
   <h2>Alle Drinks im Einzelporträt</h2>
-  <div class="linklist" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));display:grid">
+  <div class="linklist linklist--grid">
 {detail_links}
   </div>
 </section>
@@ -3341,7 +3671,7 @@ def build_drink_detail(d, meta, drinks, usecases):
     )
     related = [x for x in drinks if x["slug"] != s][:6]
     rel_html = "\n".join(
-        f'    <a class="item yes" href="{url(PFLANZ_BASE + r["slug"] + "/")}">'
+        f'    <a class="item" href="{url(PFLANZ_BASE + r["slug"] + "/")}">'
         f'<span class="bar"></span><div><div class="en">{esc(r["name"])}</div>'
         f'<div class="nm">{r["protein"]} g Protein · {r["kcal"]} kcal</div></div></a>'
         for r in related
@@ -3353,7 +3683,7 @@ def build_drink_detail(d, meta, drinks, usecases):
 <section class="hero left">
   <div class="eyebrow">Im Pflanzendrink-Check</div>
   <h1 class="detail">{esc(name)} <span class="q">im Check</span></h1>
-  <p class="sub" style="margin-left:0">{esc(d["reason"])}</p>
+  <p class="sub">{esc(d["reason"])}</p>
 </section>
 
 <section class="section">
@@ -3440,7 +3770,7 @@ def _prot_num(p):
 
 def build_protein(meta, foods, categories):
     compact = [{"n": f["name"], "c": f["category"], "p": f["protein"]} for f in foods]
-    js = PROT_JS.replace("__DATA__", json.dumps(compact, ensure_ascii=False, separators=(",", ":")))
+    js = PROT_JS.replace("__DATA__", js_json(compact))
 
     ranked = sorted(foods, key=lambda f: -f["protein"])
     top_names = {f["name"] for f in ranked[:3]}
@@ -3477,18 +3807,18 @@ def build_protein(meta, foods, categories):
 </section>
 
 <section class="listsec">
-  <div class="filters" id="filters" style="justify-content:center;margin-bottom:8px">
+  <div class="filters u-mb8" id="filters">
 {cat_chips}
   </div>
   <div class="ptable" id="ptable">
 {rows}
   </div>
-  <div class="infobox" style="margin-left:auto;margin-right:auto">{esc(meta["disclaimer"])}</div>
+  <div class="infobox">{esc(meta["disclaimer"])}</div>
 </section>
 
 <section class="section">
   <h2>Wie viel Protein brauchst du?</h2>
-  <p class="prose">Je nach Aktivität rund 0,8 bis 1,6 g pro Kilo Körpergewicht. Wie viel genau für dich, rechnet dir der <a href="{url(NAEHR_BASE + "protein/")}" style="color:var(--green);font-weight:700;text-decoration:none">Nährstoff-Rechner</a> aus. Tipp: Kombiniere über den Tag verschiedene Quellen, dann passt auch das Aminosäureprofil.</p>
+  <p class="prose">Je nach Aktivität rund 0,8 bis 1,6 g pro Kilo Körpergewicht. Wie viel genau für dich, rechnet dir der <a class="tl" href="{url(NAEHR_BASE + "protein/")}">Nährstoff-Rechner</a> aus. Tipp: Kombiniere über den Tag verschiedene Quellen, dann passt auch das Aminosäureprofil.</p>
 </section>
 """ + site_footer(meta, full_disclaimer=False) + f"\n<script>{js}</script>"
 
@@ -3537,7 +3867,7 @@ CO2_BASE = "/co2-fussabdruck/"
 
 def build_co2(meta, foods):
     compact = [{"n": f["name"], "t": f["category"], "co2": f["co2"]} for f in foods]
-    js = CO2_JS.replace("__DATA__", json.dumps(compact, ensure_ascii=False, separators=(",", ":")))
+    js = CO2_JS.replace("__DATA__", js_json(compact))
     ranked = sorted(foods, key=lambda f: -f["co2"])
     rows = "\n".join(
         f'    <div class="prow {"tier" if f["category"] == "Tierisch" else "pflanz"}">'
@@ -3574,19 +3904,19 @@ def build_co2(meta, foods):
 </section>
 
 <section class="listsec">
-  <div class="filters" id="filters" style="justify-content:center;margin-bottom:8px">
+  <div class="filters u-mb8" id="filters">
 {cat_chips}
   </div>
   <div class="ptable" id="ptable">
 {rows}
   </div>
-  <div class="infobox" style="margin-left:auto;margin-right:auto"><b>So rechnen wir:</b> {esc(meta["methodik"])}</div>
+  <div class="infobox"><b>So rechnen wir:</b> {esc(meta["methodik"])}</div>
 </section>
 
 <section class="section">
   <h2>Warum die Unterschiede so groß sind</h2>
   <p class="prose">Tierische Lebensmittel verursachen pro Kilo fast immer ein Vielfaches der Emissionen pflanzlicher. Der Grund: Tiere müssen erst mit Pflanzen gefüttert werden, dabei geht ein Großteil der Energie verloren, dazu kommen Methan aus der Verdauung und Flächen, die für Weide und Futteranbau gerodet werden. Pflanzen direkt zu essen spart diesen Umweg.</p>
-  <p class="prose">Sieh dir auch den <a href="{url(IMPACT_BASE)}" style="color:var(--green);font-weight:700;text-decoration:none">Impact-Rechner</a> an, der hochrechnet, was deine Ernährung übers Jahr spart.</p>
+  <p class="prose">Sieh dir auch den <a class="tl" href="{url(IMPACT_BASE)}">Impact-Rechner</a> an, der hochrechnet, was deine Ernährung übers Jahr spart.</p>
 </section>
 """ + site_footer(meta, full_disclaimer=False) + f"\n<script>{js}</script>"
 
@@ -3636,7 +3966,7 @@ MEAL_BASE = "/protein-pro-mahlzeit/"
 def build_meal(meta, foods):
     sorted_foods = sorted(foods, key=lambda f: f["name"].lower())
     compact = [{"n": f["name"], "p": f["protein"]} for f in sorted_foods]
-    js = MEAL_JS.replace("__DATA__", json.dumps(compact, ensure_ascii=False, separators=(",", ":")))
+    js = MEAL_JS.replace("__DATA__", js_json(compact))
     options = "\n".join(
         f'          <option value="{esc(f["name"])}">{esc(f["name"])} ({_prot_num(f["protein"])} g/100g)</option>'
         for f in sorted_foods
@@ -3663,7 +3993,7 @@ def build_meal(meta, foods):
       </div>
     </div>
     <button type="button" class="addbtn" id="addbtn">Zur Mahlzeit hinzufügen</button>
-    <div class="field" style="margin-top:4px">
+    <div class="field u-mt4">
       <label for="target">Dein Tagesziel in Gramm</label>
       <input id="target" type="number" value="60" min="20" max="300" inputmode="numeric" aria-label="Tagesziel in Gramm Protein">
     </div>
@@ -3673,12 +4003,12 @@ def build_meal(meta, foods):
     <div class="big" id="mealbig">0 g Protein</div>
     <div class="pct" id="mealpct"></div>
   </div>
-  <div class="ptable" id="mealitems" style="margin-top:14px"></div>
+  <div class="ptable u-mt14" id="mealitems"></div>
 </section>
 
 <section class="section">
   <h2>So holst du genug Protein raus</h2>
-  <p class="prose">Kombiniere zu jeder Mahlzeit eine kräftige Eiweißquelle wie Tofu, Tempeh, Hülsenfrüchte oder Seitan mit Getreide. Wie viel du am Tag brauchst, rechnet dir der <a href="{url(NAEHR_BASE + "protein/")}" style="color:var(--green);font-weight:700;text-decoration:none">Nährstoff-Rechner</a> aus, welche Lebensmittel am meisten liefern, zeigt die <a href="{url(PROT_BASE)}" style="color:var(--green);font-weight:700;text-decoration:none">Protein-Tabelle</a>.</p>
+  <p class="prose">Kombiniere zu jeder Mahlzeit eine kräftige Eiweißquelle wie Tofu, Tempeh, Hülsenfrüchte oder Seitan mit Getreide. Wie viel du am Tag brauchst, rechnet dir der <a class="tl" href="{url(NAEHR_BASE + "protein/")}">Nährstoff-Rechner</a> aus, welche Lebensmittel am meisten liefern, zeigt die <a class="tl" href="{url(PROT_BASE)}">Protein-Tabelle</a>.</p>
 </section>
 """ + site_footer(meta, full_disclaimer=False) + f"\n<script>{js}</script>"
 
@@ -3729,26 +4059,22 @@ def build_creator_hub(meta):
 <section class="section">
   <div class="toolcards">
     <a class="toolcard" href="{url(FONT_BASE)}">
-      <span class="badge">Live</span>
       <h3>Schriftarten-Generator</h3>
       <p>Text eingeben und in 18 Stilen kopieren: fett, kursiv, Schreibschrift, durchgestrichen, kopfüber und mehr, plus vegane Deko und Trenner für Bio und Caption.</p>
       <span class="meta">Schrift stylen →</span>
     </a>
     <a class="toolcard" href="{url(FREI_BASE)}">
-      <span class="badge">Live</span>
       <h3>Bild freistellen</h3>
       <p>Hintergrund automatisch entfernen, komplett im Browser und ohne Upload. Transparentes PNG für Posts, Sticker und Produktbilder, kostenlos und privat.</p>
       <span class="meta">Bild freistellen →</span>
     </a>
     <a class="toolcard" href="{url(HASH_BASE)}">
-      <span class="badge">Live</span>
       <h3>Hashtag-Helfer</h3>
       <p>Kuratierte vegane Hashtag-Sets nach Thema, von Rezepten bis Tierschutz, auf Deutsch und Englisch. Auswählen, kopieren, mehr Reichweite.</p>
       <span class="meta">Hashtags finden →</span>
     </a>
     <div class="toolcard soon">
-      <span class="badge">In Arbeit</span>
-      <h3>Mehr Creator-Tools</h3>
+      <h3>Mehr Creator-Tools <span class="badge">In Arbeit</span></h3>
       <p>Caption-Ideen, Best-Time-Planer und mehr. Sag uns, was dir den Account-Alltag leichter machen würde.</p>
       <span class="meta">Bald verfügbar</span>
     </div>
@@ -3879,10 +4205,10 @@ def build_bgremove(meta):
     <div class="checker" id="checker"><img id="bgimg" alt="Freigestelltes Bild"></div>
     <div class="bgswatches">
       <button class="sw t on" data-bg="transparent" title="Transparent" aria-label="Transparenter Hintergrund"></button>
-      <button class="sw" data-bg="#ffffff" style="background:#ffffff" title="Weiß" aria-label="Weißer Hintergrund"></button>
-      <button class="sw" data-bg="#0a4a4a" style="background:#0a4a4a" title="Petrol" aria-label="Petrol Hintergrund"></button>
-      <button class="sw" data-bg="#29a579" style="background:#29a579" title="Grün" aria-label="Grüner Hintergrund"></button>
-      <button class="sw" data-bg="#f8decd" style="background:#f8decd" title="Sand" aria-label="Sandfarbener Hintergrund"></button>
+      <button class="sw sw-w" data-bg="#ffffff" title="Weiß" aria-label="Weißer Hintergrund"></button>
+      <button class="sw sw-p" data-bg="#0a4a4a" title="Petrol" aria-label="Petrol Hintergrund"></button>
+      <button class="sw sw-g" data-bg="#29a579" title="Grün" aria-label="Grüner Hintergrund"></button>
+      <button class="sw sw-s" data-bg="#f8decd" title="Sand" aria-label="Sandfarbener Hintergrund"></button>
     </div>
     <a class="dlbtn" id="bgdl" download="freigestellt.png" href="#">Als PNG herunterladen</a>
   </div>
@@ -3944,7 +4270,7 @@ HASH_BASE = "/creator/hashtags/"
 
 
 def build_hashtags(meta, topics):
-    js = HASH_JS.replace("__DATA__", json.dumps(topics, ensure_ascii=False, separators=(",", ":")))
+    js = HASH_JS.replace("__DATA__", js_json(topics))
     topic_btns = "\n".join(
         f'    <button class="filt{" active" if i == 0 else ""}" data-topic="{esc(t["key"])}">{esc(t["label"])}</button>'
         for i, t in enumerate(topics)
@@ -3958,7 +4284,7 @@ def build_hashtags(meta, topics):
   <h1>Vegane <span class="q">Hashtags.</span></h1>
   <p class="sub">Such dir ein Thema, wähl deine Hashtags und kopier sie als fertiges Set in deine Caption oder den ersten Kommentar.</p>
 
-  <div class="filters" style="justify-content:center;margin:24px auto 0;max-width:760px">
+  <div class="filters u-mt24">
 {topic_btns}
   </div>
   <div class="psort">
@@ -4026,7 +4352,7 @@ VEG_POPULAR = [("Löwen", "löwen"), ("Protein", "protein"), ("Soja", "soja"), (
 
 
 def _veg_share_text(a):
-    return '„' + a["title"] + '"\n\n' + a["konter"] + '\n\nWenn du mehr wissen willst, schau auf this-is-vegan.com vorbei 🌱'
+    return '„' + a["title"] + '“\n\n' + a["konter"] + '\n\nWenn du mehr wissen willst, schau auf this-is-vegan.com vorbei 🌱'
 
 
 def _veg_links_html(a):
@@ -4037,7 +4363,7 @@ def _veg_links_html(a):
     for label, href in ls:
         full = href if href.startswith("http") else url(href)
         ext = ' target="_blank" rel="noopener"' if href.startswith("http") else ''
-        out.append(f'<a href="{full}"{ext}>{esc(label)} →</a>')
+        out.append(f'<a href="{esc(full)}"{ext}>{esc(label)} →</a>')
     return '<div class="klinks">' + "".join(out) + "</div>"
 
 
@@ -4045,11 +4371,11 @@ def _veg_konter_card(a):
     t = urllib.parse.quote(_veg_share_text(a), safe="")
     q = f'<span class="kq">{esc(a["quelle"])}</span>' if a.get("quelle") else ""
     st = a.get("studie")
-    stu = f'<a class="kstudie" href="{st[1]}" target="_blank" rel="noopener">Quelle: {esc(st[0])} →</a>' if st else ""
+    stu = f'<a class="kstudie" href="{esc(st[1])}" target="_blank" rel="noopener">Quelle: {esc(st[0])} →</a>' if st else ""
     subj = urllib.parse.quote("Kurz dazu", safe="")
     return (
         '<div class="kcard">'
-        f'<div class="ktitle">„{esc(a["title"])}"</div>'
+        f'<div class="ktitle">„{esc(a["title"])}“</div>'
         f'<div class="kkonter">{esc(a["konter"])}</div>'
         f'<div class="kfakt"><b>Der Fakt dahinter:</b> {esc(a["fakt"])}{q}{stu}</div>'
         + _veg_links_html(a)
@@ -4058,7 +4384,7 @@ def _veg_konter_card(a):
         f'<a class="sharebtn" href="mailto:?subject={subj}&body={t}">Per Mail</a>'
         f'<button class="sharebtn cp" data-t="{t}">Kopieren</button>'
         "</div>"
-        f'<div class="ctaline">Wenn du mehr wissen willst, schau auf <a href="{MAIN_SITE}/" target="_blank" rel="noopener">this-is-vegan.com</a> vorbei 🌱</div>'
+        f'<div class="ctaline">Wenn du mehr wissen willst, schau auf <a href="{MAIN_SITE}/" target="_blank" rel="noopener">this-is-vegan.com</a> vorbei.</div>'
         "</div>"
     )
 
@@ -4079,11 +4405,11 @@ def build_veganizer_hub(meta, args, quiz):
          **({"links": [[l[0], (l[1] if l[1].startswith("http") else url(l[1]))] for l in a["links"]]} if a.get("links") else {})}
         for a in args
     ]
-    js = VEG_JS.replace("__ARGS__", json.dumps(compact, ensure_ascii=False, separators=(",", ":")))
-    js = js.replace("__QUIZ__", json.dumps(quiz, ensure_ascii=False, separators=(",", ":")))
+    js = VEG_JS.replace("__ARGS__", js_json(compact))
+    js = js.replace("__QUIZ__", js_json(quiz))
     chips = "\n".join(f'    <button class="chip" data-c="{esc(c)}">{esc(label)}</button>' for label, c in VEG_POPULAR)
     grid = "\n".join(
-        f'    <a class="item yes" href="{url(VEG_BASE + a["slug"] + "/")}">'
+        f'    <a class="item" href="{url(VEG_BASE + a["slug"] + "/")}">'
         f'<span class="bar"></span><div><div class="en">{esc(a["title"])}</div>'
         f'<div class="nm">{esc(a["category"])}</div></div></a>'
         for a in args
@@ -4104,7 +4430,7 @@ def build_veganizer_hub(meta, args, quiz):
 </section>
 
 <div id="tab-konter">
-  <section class="hero" style="padding-top:8px">
+  <section class="hero hero--tab">
     <div class="search-shell">
       <div class="search-box">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M21 21l-4.3-4.3"></path></svg>
@@ -4127,8 +4453,8 @@ def build_veganizer_hub(meta, args, quiz):
   </section>
 </div>
 
-<div id="tab-quiz" style="display:none">
-  <section class="hero" style="padding-top:8px">
+<div class="u-hide" id="tab-quiz">
+  <section class="hero hero--tab">
     <div class="qbox" id="quizbox"></div>
   </section>
 </div>
@@ -4177,7 +4503,7 @@ def build_veganizer_detail(a, meta, args):
     if len(related) < 4:
         related += [x for x in args if x["slug"] != s and x not in related][: 4 - len(related)]
     rel_html = "\n".join(
-        f'    <a class="item yes" href="{url(VEG_BASE + r["slug"] + "/")}">'
+        f'    <a class="item" href="{url(VEG_BASE + r["slug"] + "/")}">'
         f'<span class="bar"></span><div><div class="en">{esc(r["title"])}</div>'
         f'<div class="nm">{esc(r["category"])}</div></div></a>'
         for r in related
@@ -4190,7 +4516,7 @@ def build_veganizer_detail(a, meta, args):
             '<section class="section"><h2>Zum Teilen</h2>'
             '<p class="lead">Speicher die Grafik und schick sie weiter, zum Beispiel in die Familiengruppe.</p>'
             f'<img class="vcardimg" src="{gurl}" alt="{esc(title)}, Infografik von This Is Vegan" loading="lazy" width="1080" height="1080">'
-            f'<div style="text-align:center;margin-top:14px"><a class="dlbtn" href="{gurl}" download="{s}.png">Als Bild speichern</a></div>'
+            f'<div class="u-mt14"><a class="dlbtn" href="{gurl}" download="{s}.png">Als Bild speichern</a></div>'
             "</section>"
         )
 
@@ -4201,7 +4527,7 @@ def build_veganizer_detail(a, meta, args):
   <h1 class="detail">{esc(title)}</h1>
 </section>
 
-<div style="margin-top:6px">
+<div class="u-mt6">
 {_veg_konter_card(a)}
 </div>
 
@@ -4263,29 +4589,26 @@ REISE_BASE = "/vegan-auf-reisen/"
 
 REISE_CSS = (
     ".langbar{display:flex;flex-wrap:wrap;gap:8px;margin:24px 0 14px}"
-    ".langbtn{display:flex;align-items:center;gap:7px;border:1px solid var(--line);background:rgba(248,222,205,.04);color:var(--peach);font-family:'Figtree';font-weight:600;font-size:14px;padding:8px 14px;border-radius:999px;cursor:pointer;transition:all .14s}"
-    ".langbtn:hover{border-color:var(--peach)}"
-    ".langbtn.active{background:var(--peach);color:var(--ink);border-color:var(--peach)}"
-    ".langbtn .fl{font-size:17px;line-height:1}"
-    ".pb{display:grid;gap:12px;margin-top:6px}"
-    ".prow{display:grid;grid-template-columns:1fr 1.25fr;gap:16px;align-items:start;padding:16px 18px;border:1px solid var(--cardline);border-radius:14px;background:#fff;box-shadow:0 10px 26px -22px rgba(0,0,0,.4)}"
-    ".pde{font-family:'Bricolage Grotesque';font-weight:600;color:#8a8073;font-size:15px;line-height:1.35}"
-    ".pxwrap{display:flex;flex-direction:column;gap:9px;align-items:flex-start}"
-    ".px{font-family:var(--serif);font-weight:700;font-size:20px;color:var(--ink);line-height:1.25}"
-    ".pr{font-size:13px;color:#8a8073;font-style:italic;margin-top:-5px}"
-    "@media(max-width:560px){.prow{grid-template-columns:1fr;gap:9px}}"
+    ".pb{display:grid;margin-top:6px;max-width:900px;border-top:1px solid var(--ink)}"
+    ".pb .prow{display:grid;grid-template-columns:1fr 1.25fr;gap:16px;align-items:start;padding:16px 0;border-bottom:1px solid var(--line)}"
+    ".pde{font:600 15px/1.4 var(--text);color:var(--mute)}"
+    ".pxwrap{display:flex;flex-direction:column;gap:8px;align-items:flex-start}"
+    ".px{font:800 22px/1.25 var(--display);font-variation-settings:'opsz' 40;letter-spacing:-.012em;color:var(--ink)}"
+    ".pr{font-size:14px;color:var(--mute);font-style:italic;margin-top:-4px}"
+    "@media(max-width:599px){.pb .prow{grid-template-columns:1fr;gap:8px}}"
 )
 
 REISE_JS = r"""
+const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const D = __DATA__;
 const box = document.getElementById('pb');
 function rowHtml(lang){
   return D.phrases.map(function(p){
     var t = lang.t[p.key] || {x:''};
-    var rom = t.r ? '<div class="pr">'+t.r+'</div>' : '';
+    var rom = t.r ? '<div class="pr">'+E(t.r)+'</div>' : '';
     var enc = encodeURIComponent(t.x);
-    return '<div class="prow"><div class="pde">'+p.icon+'  '+p.de+'</div>'+
-      '<div class="pxwrap"><div class="px">'+t.x+'</div>'+rom+
+    return '<div class="prow"><div class="pde">'+E(p.de)+'</div>'+
+      '<div class="pxwrap"><div class="px">'+E(t.x)+'</div>'+rom+
       '<button class="sharebtn cp" data-t="'+enc+'">Kopieren</button></div></div>';
   }).join('');
 }
@@ -4318,7 +4641,7 @@ def _reise_rows_static(lang, phrases):
         rom = f'<div class="pr">{esc(t["r"])}</div>' if t.get("r") else ""
         enc = urllib.parse.quote(t["x"])
         out.append(
-            f'<div class="prow"><div class="pde">{p["icon"]}  {esc(p["de"])}</div>'
+            f'<div class="prow"><div class="pde">{esc(p["de"])}</div>'
             f'<div class="pxwrap"><div class="px">{esc(t["x"])}</div>{rom}'
             f'<button class="sharebtn cp" data-t="{enc}">Kopieren</button></div></div>'
         )
@@ -4328,13 +4651,13 @@ def _reise_rows_static(lang, phrases):
 def build_reise_hub(meta, data):
     phrases, langs = data["phrases"], data["languages"]
     compact = {"phrases": phrases, "langs": langs}
-    js = REISE_JS.replace("__DATA__", json.dumps(compact, ensure_ascii=False, separators=(",", ":")))
+    js = REISE_JS.replace("__DATA__", js_json(compact))
     langbtns = "\n".join(
-        f'    <button class="langbtn" data-s="{l["slug"]}"><span class="fl">{l["flag"]}</span>{esc(l["name"])}</button>'
+        f'    <button class="langbtn" data-s="{l["slug"]}">{esc(l["name"])}</button>'
         for l in langs
     )
     langlist = "\n".join(
-        f'    <a href="{url(REISE_BASE + l["slug"] + "/")}">{l["flag"]} Ich bin vegan auf {esc(l["name"])}<span class="arrow">→</span></a>'
+        f'    <a href="{url(REISE_BASE + l["slug"] + "/")}">Ich bin vegan auf {esc(l["name"])}<span class="arrow">→</span></a>'
         for l in langs
     )
     body = site_header("Vegan auf Reisen") + f"""
@@ -4412,27 +4735,27 @@ def build_reise_detail(lang, meta, data):
     vegan_line = lang["t"]["bin_vegan"]["x"]
     others = [l for l in langs if l["slug"] != lang["slug"]]
     rel_html = "\n".join(
-        f'    <a href="{url(REISE_BASE + l["slug"] + "/")}">{l["flag"]} {esc(l["name"])}<span class="arrow">→</span></a>'
+        f'    <a href="{url(REISE_BASE + l["slug"] + "/")}">{esc(l["name"])}<span class="arrow">→</span></a>'
         for l in others
     )
     body = site_header("Vegan auf Reisen") + f"""
 <style>{REISE_CSS}</style>
 <nav class="crumbs" aria-label="Breadcrumb"><a href="{url('/')}">Tools</a><span>›</span><a href="{url(REISE_BASE)}">Vegan auf Reisen</a><span>›</span>{esc(name)}</nav>
 <section class="hero left">
-  <div class="eyebrow">{lang["flag"]} {esc(native)} · Vegan-Sätze</div>
+  <div class="eyebrow">{esc(native)} · Vegan-Sätze</div>
   <h1 class="detail">Ich bin vegan auf <span class="q">{esc(name)}.</span></h1>
   <p class="sub">Die wichtigsten Sätze, um auf {esc(native)} klarzumachen, dass du vegan isst. Tipp aufs Kopieren oder zeig die Sätze direkt vom Display.</p>
 </section>
 
-<div class="pb" style="margin-top:24px">
+<div class="pb u-mt24">
 {rows}
 </div>
 
 <section class="section">
   <h2>Zum Speichern aufs Handy</h2>
   <p class="lead">Lad dir die Karte im Handyformat herunter und zeig sie offline im Restaurant, auch ohne Netz.</p>
-  <img class="vcardimg" style="max-width:300px" src="{url('/reise-grafik/' + lang['slug'] + '.png')}" alt="Vegane Sätze auf {esc(name)}, Karte zum Speichern von This Is Vegan" loading="lazy" width="1080" height="1920">
-  <div style="text-align:center;margin-top:14px"><a class="dlbtn" href="{url('/reise-grafik/' + lang['slug'] + '.png')}" download="vegan-auf-reisen-{lang['slug']}.png">Als Bild speichern</a></div>
+  <img class="vcardimg vcardimg--sm" src="{url('/reise-grafik/' + lang['slug'] + '.png')}" alt="Vegane Sätze auf {esc(name)}, Karte zum Speichern von This Is Vegan" loading="lazy" width="1080" height="1920">
+  <div class="u-mt14"><a class="dlbtn" href="{url('/reise-grafik/' + lang['slug'] + '.png')}" download="vegan-auf-reisen-{lang['slug']}.png">Als Bild speichern</a></div>
 </section>
 
 <section class="section">
@@ -4496,6 +4819,7 @@ VZUT_LABEL = {
 }
 
 VZUT_JS = r"""
+const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const DATA = __DATA__;
 const L = {
   yes:{t:"Pflanzlich", s:"kein tierischer Ursprung", i:"✓"},
@@ -4521,12 +4845,12 @@ function render(item){
   }
   const x = L[item.s];
   r.innerHTML =
-    '<div class="card"><div class="verdict '+item.s+'"><div class="mark">'+x.i+'</div>'+
-    '<div class="vtext">'+x.t+'<small>'+x.s+'</small></div></div>'+
-    '<div class="card-body"><div class="enum">'+item.name+'</div>'+
-    '<span class="klasse">'+item.cat+'</span><p class="info">'+item.info+'</p>'+
-    (item.note ? '<div class="note"><span>!</span><span><b>Achte drauf:</b> '+item.note+'</span></div>' : '')+
-    '<a class="detail-link" href="'+item.u+'">Alle Details zu '+item.name+' →</a></div></div>';
+    '<div class="card"><div class="verdict '+E(item.s)+'"><div class="mark">'+E(x.i)+'</div>'+
+    '<div class="vtext">'+E(x.t)+'<small>'+E(x.s)+'</small></div></div>'+
+    '<div class="card-body"><div class="enum">'+E(item.name)+'</div>'+
+    '<span class="klasse">'+E(item.cat)+'</span><p class="info">'+E(item.info)+'</p>'+
+    (item.note ? '<div class="note"><span>!</span><span><b>Achte drauf:</b> '+E(item.note)+'</span></div>' : '')+
+    '<a class="detail-link" href="'+E(item.u)+'">Alle Details zu '+E(item.name)+' →</a></div></div>';
 }
 function search(){
   const v = document.getElementById("q").value;
@@ -4565,7 +4889,7 @@ def build_versteckte_hub(meta, ings):
     items = "\n".join(
         f'    <a class="item {i["status"]}" href="{url(VZUT_BASE + i["slug"] + "/")}">'
         f'<span class="bar"></span><div><div class="en">{esc(i["name"])}</div>'
-        f'<div class="nm">{esc(i["category"])}</div></div></a>'
+        f'<div class="nm">{esc(i["category"])}</div></div><span class="st">{VZUT_LABEL[i["status"]]["t"]}</span></a>'
         for i in sorted_ings
     )
     compact = [
@@ -4574,7 +4898,7 @@ def build_versteckte_hub(meta, ings):
          "u": url(VZUT_BASE + i["slug"] + "/")}
         for i in ings
     ]
-    js = VZUT_JS.replace("__DATA__", json.dumps(compact, ensure_ascii=False, separators=(",", ":")))
+    js = VZUT_JS.replace("__DATA__", js_json(compact))
     chips = "\n".join(f'    <button class="chip" data-c="{esc(c)}">{esc(c)}</button>' for c in VZUT_POPULAR)
     counts = {s: sum(1 for i in ings if i["status"] == s) for s in ("yes", "no", "maybe")}
 
@@ -4668,7 +4992,7 @@ def build_versteckte_detail(i, meta, ings):
     rel_html = "\n".join(
         f'    <a class="item {r["status"]}" href="{url(VZUT_BASE + r["slug"] + "/")}">'
         f'<span class="bar"></span><div><div class="en">{esc(r["name"])}</div>'
-        f'<div class="nm">{esc(r["category"])}</div></div></a>'
+        f'<div class="nm">{esc(r["category"])}</div></div><span class="st">{VZUT_LABEL[r["status"]]["t"]}</span></a>'
         for r in related
     )
 
@@ -4685,8 +5009,8 @@ def build_versteckte_detail(i, meta, ings):
   <h1 class="detail">Ist {esc(name)} <span class="q">vegan?</span></h1>
 </section>
 
-<div id="result" style="margin:24px 0 0;max-width:620px">
-  <div class="card" style="animation:none">
+<div class="result--static" id="result">
+  <div class="card">
     <div class="verdict {status}">
       <div class="mark">{L["icon"]}</div>
       <div class="vtext">{L["t"]}<small>{L["s"]}</small></div>
@@ -4755,6 +5079,7 @@ def build_versteckte_detail(i, meta, ings):
 # Gemeinsames Muster (tierisch/kann-tierisch/vegan + Such-Lookup + Filter + Detailseiten),
 # konfiguriert pro Tool. Inhalte (Texte, SEO) sind je Tool eigenstaendig.
 _AMPEL_JS_BASE = r"""
+const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const DATA = __DATA__;
 const L = __L__;
 const norm = s => s.toLowerCase().replace(/\s+/g,"").replace(/[^a-z0-9äöüß]/g,"");
@@ -4775,12 +5100,12 @@ function render(item){
   }
   const x = L[item.s];
   r.innerHTML =
-    '<div class="card"><div class="verdict '+item.s+'"><div class="mark">'+x.i+'</div>'+
-    '<div class="vtext">'+x.t+'<small>'+x.s+'</small></div></div>'+
-    '<div class="card-body"><div class="enum">'+item.name+'</div>'+
-    '<span class="klasse">'+item.cat+'</span><p class="info">'+item.info+'</p>'+
-    (item.note ? '<div class="note"><span>!</span><span><b>Achte drauf:</b> '+item.note+'</span></div>' : '')+
-    '<a class="detail-link" href="'+item.u+'">Alle Details zu '+item.name+' →</a></div></div>';
+    '<div class="card"><div class="verdict '+E(item.s)+'"><div class="mark">'+E(x.i)+'</div>'+
+    '<div class="vtext">'+E(x.t)+'<small>'+E(x.s)+'</small></div></div>'+
+    '<div class="card-body"><div class="enum">'+E(item.name)+'</div>'+
+    '<span class="klasse">'+E(item.cat)+'</span><p class="info">'+E(item.info)+'</p>'+
+    (item.note ? '<div class="note"><span>!</span><span><b>Achte drauf:</b> '+E(item.note)+'</span></div>' : '')+
+    '<a class="detail-link" href="'+E(item.u)+'">Alle Details zu '+E(item.name)+' →</a></div></div>';
 }
 function search(){
   const v = document.getElementById("q").value;
@@ -4816,9 +5141,9 @@ document.querySelectorAll(".filt").forEach(f => f.addEventListener("click", () =
 def _ampel_js(labels, miss_body, compact):
     short = {k: {"t": v["t"], "s": v["s"], "i": v["icon"]} for k, v in labels.items()}
     return (_AMPEL_JS_BASE
-            .replace("__L__", json.dumps(short, ensure_ascii=False))
+            .replace("__L__", js_json(short))
             .replace("__MB__", esc(miss_body))
-            .replace("__DATA__", json.dumps(compact, ensure_ascii=False, separators=(",", ":"))))
+            .replace("__DATA__", js_json(compact)))
 
 
 def build_ampel_hub(cfg, items):
@@ -4828,7 +5153,7 @@ def build_ampel_hub(cfg, items):
     items_html = "\n".join(
         f'    <a class="item {i["status"]}" href="{url(base + i["slug"] + "/")}">'
         f'<span class="bar"></span><div><div class="en">{esc(i["name"])}</div>'
-        f'<div class="nm">{esc(i["category"])}</div></div></a>'
+        f'<div class="nm">{esc(i["category"])}</div></div><span class="st">{esc(cfg["labels"][i["status"]]["t"])}</span></a>'
         for i in sorted_items
     )
     compact = [
@@ -4920,7 +5245,7 @@ def build_ampel_detail(cfg, item, items):
     rel_html = "\n".join(
         f'    <a class="item {r["status"]}" href="{url(base + r["slug"] + "/")}">'
         f'<span class="bar"></span><div><div class="en">{esc(r["name"])}</div>'
-        f'<div class="nm">{esc(r["category"])}</div></div></a>'
+        f'<div class="nm">{esc(r["category"])}</div></div><span class="st">{esc(cfg["labels"][r["status"]]["t"])}</span></a>'
         for r in related
     )
     verdict_long = cfg["verdict_long"][status].format(name=name)
@@ -4942,8 +5267,8 @@ def build_ampel_detail(cfg, item, items):
   <h1 class="detail">Ist {esc(name)} <span class="q">vegan?</span></h1>
 </section>
 
-<div id="result" style="margin:24px 0 0;max-width:620px">
-  <div class="card" style="animation:none">
+<div class="result--static" id="result">
+  <div class="card">
     <div class="verdict {status}">
       <div class="mark">{L["icon"]}</div>
       <div class="vtext">{L["t"]}<small>{L["s"]}</small></div>
@@ -5085,23 +5410,22 @@ def getraenke_cfg(meta):
 EINK_BASE = "/vegane-einkaufsliste/"
 
 EINK_CSS = (
-    ".ebar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:24px 0 6px}"
-    ".ecount{font-family:'Bricolage Grotesque';font-weight:700;color:var(--ink);font-size:16px;margin-right:auto}"
-    ".ecat{margin-top:30px}"
+    ".ebar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:24px 0 6px}"
+    ".ecount{font:700 16px/1.3 var(--text);color:var(--ink);margin-right:auto}"
+    ".ecat{margin-top:34px;padding-top:24px;border-top:1px solid var(--line-strong)}"
     ".ecat h2{font-size:24px;margin-bottom:4px}"
-    ".elist{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin-top:14px}"
-    ".eitem{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border:1px solid var(--cardline);border-radius:14px;background:#fff;cursor:pointer;transition:all .14s;box-shadow:0 8px 22px -20px rgba(0,0,0,.4)}"
-    ".eitem:hover{transform:translateY(-1px)}"
+    ".elist{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:0 var(--gutter);margin-top:12px;border-top:1px solid var(--line)}"
+    ".eitem{display:flex;gap:12px;align-items:flex-start;min-height:56px;padding:13px 0;border-bottom:1px solid var(--line);cursor:pointer}"
     ".eitem input{position:absolute;opacity:0;width:0;height:0}"
-    ".ech{flex:0 0 22px;width:22px;height:22px;border:2px solid var(--pill);border-radius:7px;margin-top:2px;display:flex;align-items:center;justify-content:center;transition:all .14s}"
-    ".ech::after{content:'';width:11px;height:6px;border-left:2.5px solid #fff;border-bottom:2.5px solid #fff;transform:rotate(-45deg) scale(0);transition:transform .14s;margin-top:-2px}"
-    ".eitem input:checked+.ech{background:var(--green);border-color:var(--green)}"
+    ".ech{flex:0 0 22px;width:22px;height:22px;border:1.5px solid var(--ink);border-radius:2px;margin-top:2px;display:flex;align-items:center;justify-content:center;background:#fff}"
+    ".ech::after{content:'';width:11px;height:6px;border-left:2.5px solid #fff;border-bottom:2.5px solid #fff;transform:rotate(-45deg) scale(0);margin-top:-2px}"
+    ".eitem input:checked+.ech{background:var(--ink)}"
     ".eitem input:checked+.ech::after{transform:rotate(-45deg) scale(1)}"
-    ".eitem input:checked~div{opacity:.45}"
-    ".eitem input:checked~div b{text-decoration:line-through}"
-    ".eitem b{font-family:'Bricolage Grotesque';font-weight:700;font-size:15.5px;color:var(--ink);display:block}"
-    ".eitem small{font-size:13px;color:#8a8073;display:block;margin-top:1px}"
-    "@media print{.site,.crumbs,.ebar,.cta,footer.site,.support,.pshare,.hero-illu,.eyebrow,.sub{display:none!important}.eitem{break-inside:avoid}}"
+    ".eitem input:focus-visible+.ech{outline:2px solid var(--teal);outline-offset:3px}"
+    ".eitem input:checked~div b{text-decoration:line-through;color:var(--mute)}"
+    ".eitem b{font:700 16px/1.3 var(--text);color:var(--ink);display:block}"
+    ".eitem small{font-size:13px;color:var(--mute);display:block;margin-top:1px}"
+    "@media print{.ebar,.cta,.eyebrow,.sub{display:none!important}.eitem{break-inside:avoid}}"
 )
 
 EINK_JS = r"""
@@ -5153,7 +5477,7 @@ def build_einkaufsliste(meta, data):
         items = "\n".join(rows)
         af = ""
         if c["key"] == "supplemente":
-            af = ('<div class="afbox" style="margin-top:14px">'
+            af = ('<div class="afbox u-mt14">'
                   + amazon_btn("Nutri+ Vitamin B12 vegan", "B12 (Nutri+)")
                   + amazon_btn("Omega-3 Algenöl vegan", "Omega-3 (Algenöl)")
                   + amazon_btn("veganes Vitamin D3 Flechten", "Vitamin D3")
@@ -5228,50 +5552,51 @@ VOK_BASE = "/vegan-vokabeln/"
 VOK_CAT = {"grund": "Grundbegriff", "ethik": "Ethik & Haltung", "essen": "Essen & Trinken", "kleidung": "Kleidung & Material", "lifestyle": "Lifestyle"}
 
 VOK_CSS = (
-    ".vokbar{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin:6px 0 0}"
-    ".hero.left .vokbar{justify-content:flex-start}"
-    ".langbtn{display:flex;align-items:center;gap:6px;border:1.5px solid rgba(248,222,205,.3);background:transparent;color:var(--peach);font-family:'Bricolage Grotesque';font-weight:600;font-size:13px;padding:7px 12px;border-radius:999px;cursor:pointer;transition:all .14s}"
-    ".langbtn:hover{border-color:var(--peach)}"
-    ".langbtn.on{background:var(--peach);color:var(--ink);border-color:var(--peach)}"
-    ".flash{position:relative;background:#fff;border:1px solid var(--cardline);border-radius:24px;padding:46px 30px 42px;min-height:280px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;cursor:pointer;box-shadow:0 18px 44px -26px rgba(0,0,0,.4);margin-top:18px}"
-    ".flash .fcat{font-family:'Bricolage Grotesque';font-weight:700;font-size:11px;letter-spacing:.05em;text-transform:uppercase;color:var(--green-deep);background:rgba(16,96,80,.1);padding:5px 11px;border-radius:999px;margin-bottom:18px}"
-    ".flash .fterm{font-family:var(--serif);font-weight:700;font-size:clamp(34px,7vw,48px);color:var(--ink);line-height:1.05}"
-    ".flash .ftrans{font-family:var(--serif);font-weight:700;font-size:clamp(30px,6vw,42px);color:var(--green-deep);line-height:1.05}"
-    ".flash .frfrom{font-style:italic;color:var(--ink2);margin-top:6px;font-size:16px}"
-    ".flash .fdef{font-size:15px;color:#3a4f4b;margin-top:14px;max-width:430px;line-height:1.5}"
-    ".flash .fhint{position:absolute;bottom:14px;left:0;right:0;font-size:12px;color:#b0a08c}"
-    ".fnav{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:16px}"
-    ".fbtn{width:48px;height:48px;border-radius:50%;border:1.5px solid var(--pill);background:#fff;color:var(--ink);font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center;transition:all .14s}"
-    ".fbtn:hover{border-color:var(--green);color:var(--green-deep)}"
-    ".fprog{font-family:'Bricolage Grotesque';font-weight:700;font-size:15px;color:var(--ink);min-width:64px;text-align:center}"
-    ".gloss{display:grid;gap:12px;margin-top:18px}"
-    ".gcard{background:#fff;border:1px solid var(--cardline);border-radius:16px;padding:18px 20px}"
-    ".gcard .gde{font-family:var(--serif);font-weight:700;font-size:22px;color:var(--ink);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}"
-    ".gcard .gcat{font-family:'Bricolage Grotesque';font-weight:700;font-size:10.5px;letter-spacing:.04em;text-transform:uppercase;color:var(--green-deep);background:rgba(16,96,80,.1);padding:3px 9px;border-radius:999px}"
-    ".gcard .gdef{font-size:15px;color:#3a4f4b;margin-top:6px}"
-    ".gtr{margin-top:11px;display:flex;flex-wrap:wrap;gap:7px 16px;font-size:13.5px;color:#5f6f67}"
+    ".vokbar{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}"
+    ".vokwrap{max-width:680px}"
+    ".flash{position:relative;background:#fff;border:1px solid var(--line-strong);border-radius:var(--r);padding:44px 26px 48px;min-height:280px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;text-align:left;cursor:pointer;margin-top:18px}"
+    ".flash:hover{border-color:var(--ink)}"
+    ".flash .fcat{font:600 12px/1.3 var(--text);letter-spacing:.12em;text-transform:uppercase;color:var(--mute);margin-bottom:16px}"
+    ".flash .fterm{font:800 clamp(34px,7vw,52px)/1.05 var(--display);font-variation-settings:'opsz' 72;letter-spacing:-.03em;color:var(--ink);overflow-wrap:anywhere}"
+    ".flash .ftrans{font:800 clamp(30px,6vw,46px)/1.05 var(--display);font-variation-settings:'opsz' 72;letter-spacing:-.03em;color:var(--ink);overflow-wrap:anywhere}"
+    ".flash .frfrom{font-style:italic;color:var(--mute);margin-top:8px;font-size:16px}"
+    ".flash .fdef{font-size:15px;color:var(--ink-2);margin-top:14px;max-width:46ch;line-height:1.5}"
+    ".flash .fhint{position:absolute;bottom:14px;left:26px;font:600 11px/1.3 var(--text);letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}"
+    ".fnav{display:flex;align-items:center;gap:8px;margin-top:14px}"
+    ".fbtn{width:48px;height:48px;border-radius:var(--r);border:1px solid var(--line-strong);color:var(--ink);font-size:20px;cursor:pointer;display:flex;align-items:center;justify-content:center}"
+    ".fbtn:hover{background:var(--ink);border-color:var(--ink);color:var(--paper)}"
+    ".fprog{font:700 15px/1 var(--text);color:var(--ink);min-width:64px;text-align:center}"
+    ".gloss{display:grid;margin-top:18px;max-width:900px;border-top:1px solid var(--ink)}"
+    ".gcard{padding:18px 0;border-bottom:1px solid var(--line)}"
+    ".gcard .gde{font:800 22px/1.2 var(--display);font-variation-settings:'opsz' 40;letter-spacing:-.012em;color:var(--ink);display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}"
+    ".gcard .gcat{font:600 11px/1 var(--text);letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}"
+    ".gcard .gdef{font-size:15px;color:var(--ink-2);margin-top:6px;max-width:68ch}"
+    ".gtr{margin-top:10px;display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:var(--mute)}"
     ".gtr b{color:var(--ink);font-weight:600}"
+    ".gtr i{font:700 10px/1 var(--text);font-style:normal;letter-spacing:.08em;color:var(--mute);margin-right:5px}"
 )
 
 VOK_JS = r"""
+const E = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
 const VD = __DATA__;
 const T = VD.terms, LG = VD.langs;
 const CAT = {grund:"Grundbegriff",ethik:"Ethik & Haltung",essen:"Essen & Trinken",kleidung:"Kleidung & Material",lifestyle:"Lifestyle"};
 let lang="en", idx=0, flipped=false, order=T.map(function(_,i){return i;});
 function shuffle(a){for(var i=a.length-1;i>0;i--){var j=Math.floor(Math.random()*(i+1));var t=a[i];a[i]=a[j];a[j]=t;}return a;}
-function langName(c){var l=LG.find(function(x){return x.code===c;});return l?l.flag+" "+l.name:c;}
+function langName(c){var l=LG.find(function(x){return x.code===c;});return l?l.name:c;}
 const box=document.getElementById("flash"), prog=document.getElementById("fprog");
 function renderCard(){
   var t=T[order[idx]];
   if(!flipped){
-    box.innerHTML='<span class="fcat">'+CAT[t.cat]+'</span><div class="fterm">'+t.de+'</div><div class="fhint">Tippen zum Umdrehen</div>';
+    box.innerHTML='<span class="fcat">'+E(CAT[t.cat])+'</span><div class="fterm">'+E(t.de)+'</div><div class="fhint">Tippen zum Umdrehen</div>';
   }else{
-    var x=t.t[lang]||{x:"—"};
-    box.innerHTML='<span class="fcat">'+langName(lang)+'</span><div class="ftrans">'+x.x+'</div>'+(x.r?'<div class="frfrom">'+x.r+'</div>':'')+'<div class="fdef">'+t.def+'</div><div class="fhint">Tippen zum Umdrehen</div>';
+    var x=t.t[lang]||{x:"(keine Übersetzung)"};
+    box.innerHTML='<span class="fcat">'+E(langName(lang))+'</span><div class="ftrans">'+E(x.x)+'</div>'+(x.r?'<div class="frfrom">'+E(x.r)+'</div>':'')+'<div class="fdef">'+E(t.def)+'</div><div class="fhint">Tippen zum Umdrehen</div>';
   }
   prog.textContent=(idx+1)+" / "+T.length;
 }
 box.addEventListener("click",function(){flipped=!flipped;renderCard();});
+box.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();flipped=!flipped;renderCard();}});
 document.getElementById("fnext").onclick=function(){idx=(idx+1)%T.length;flipped=false;renderCard();};
 document.getElementById("fprev").onclick=function(){idx=(idx-1+T.length)%T.length;flipped=false;renderCard();};
 document.getElementById("fshuffle").onclick=function(){shuffle(order);idx=0;flipped=false;renderCard();};
@@ -5294,8 +5619,8 @@ function buildQuiz(){
 function renderQ(){
   var box2=document.getElementById("vquiz");var q=qset[qi];
   box2.innerHTML='<div class="qprog">Frage '+(qi+1)+' von '+qset.length+' · '+qscore+' richtig</div>'+
-    '<div class="qfrage">'+q.q+'</div>'+
-    '<div class="qopts">'+q.opts.map(function(o){return '<button class="qopt" data-o="'+encodeURIComponent(o)+'">'+o+'</button>';}).join('')+'</div>'+
+    '<div class="qfrage">'+E(q.q)+'</div>'+
+    '<div class="qopts">'+q.opts.map(function(o){return '<button class="qopt" data-o="'+encodeURIComponent(o)+'">'+E(o)+'</button>';}).join('')+'</div>'+
     '<div class="qfb" id="qfb"></div><div id="qnext"></div>';
   box2.querySelectorAll(".qopt").forEach(function(b){b.onclick=function(){answerQ(decodeURIComponent(b.dataset.o),b);};});
 }
@@ -5317,16 +5642,16 @@ def build_vokabeln(meta, data):
     terms, langs = data["terms"], data["languages"]
     compact = {"terms": [{"de": t["de"], "cat": t["cat"], "def": t["def"], "t": t["t"]} for t in terms],
                "langs": langs}
-    js = VOK_JS.replace("__DATA__", json.dumps(compact, ensure_ascii=False, separators=(",", ":")))
+    js = VOK_JS.replace("__DATA__", js_json(compact))
     langbtns = "\n".join(
-        f'    <button class="langbtn{" on" if l["code"] == "en" else ""}" data-l="{l["code"]}">{l["flag"]} {esc(l["name"])}</button>'
+        f'    <button class="langbtn{" on" if l["code"] == "en" else ""}" data-l="{l["code"]}">{esc(l["name"])}</button>'
         for l in langs
     )
     # Glossar (server-gerendert, alle Übersetzungen pro Begriff)
     gcards = []
     for t in terms:
         trs = " ".join(
-            f'<span><b>{l["flag"]} {esc(t["t"][l["code"]]["x"])}</b>{(" (" + esc(t["t"][l["code"]]["r"]) + ")") if t["t"][l["code"]].get("r") else ""}</span>'
+            f'<span><i>{esc(l["code"].upper())}</i><b>{esc(t["t"][l["code"]]["x"])}</b>{(" (" + esc(t["t"][l["code"]]["r"]) + ")") if t["t"][l["code"]].get("r") else ""}</span>'
             for l in langs if l["code"] in t["t"]
         )
         gcards.append(
@@ -5346,7 +5671,7 @@ def build_vokabeln(meta, data):
 {langbtns}
   </div>
   <div class="vokwrap">
-    <div class="flash" id="flash"></div>
+    <div class="flash" id="flash" role="button" tabindex="0" aria-label="Karteikarte umdrehen" aria-live="polite"></div>
     <div class="fnav">
       <button class="fbtn" id="fprev" aria-label="Zurück">‹</button>
       <span class="fprog" id="fprog"></span>
@@ -5359,8 +5684,8 @@ def build_vokabeln(meta, data):
 <section class="section">
   <h2>Teste dich im Quiz</h2>
   <p class="lead">Acht Fragen, zufällig aus den Begriffen und Sprachen. Mal sehen, wie viele du schon kannst.</p>
-  <div id="vquiz" style="margin-top:18px"></div>
-  <div style="margin-top:16px"><button class="btn" id="vqstart">Quiz starten</button></div>
+  <div class="u-mt18" id="vquiz"></div>
+  <div class="u-mt16"><button class="btn" id="vqstart">Quiz starten</button></div>
 </section>
 
 <section class="section">
@@ -5409,7 +5734,7 @@ def build_404(meta):
   <div class="eyebrow">404</div>
   <h1>Hier wächst <span class="q">nichts.</span></h1>
   <p class="sub">Die Seite gibt es nicht (mehr). Vielleicht hilft dir der E-Nummern-Checker weiter, oder du startest auf der Tool-Übersicht.</p>
-  <div style="margin-top:28px;display:flex;gap:12px;justify-content:center;flex-wrap:wrap">
+  <div class="btnrow">
     <a class="btn" href="{url('/e-nummern/')}">Zum E-Nummern-Checker</a>
     <a class="btn" href="{url('/')}">Alle Tools</a>
   </div>
