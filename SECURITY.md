@@ -32,6 +32,8 @@ base-uri 'none'
   `webmcp.js` von `https://tools.this-is-vegan.com` (`TIV_TOOLS_ASSET_ORIGIN`). `build_csp()`
   nimmt diesen Ursprung automatisch in `script-src`, `img-src`, `font-src` und `connect-src` auf.
 
+- **`manifest-src`** erlaubt das Web-App-Manifest vom eigenen Ursprung (bzw. vom Asset-Ursprung).
+
 ### Was ein `<meta>` nicht kann
 
 `frame-ancestors`, `report-uri`/`report-to` und `sandbox` wirken nur als echter Header. Schutz
@@ -121,6 +123,10 @@ Zugriffe auf URL-Parameter, Hash und `localStorage`.
 | `EINK_JS` (`localStorage` `tiv-eink`) | Inhalt wird nur als Wahr/Falsch je Listeneintrag gelesen | unverändert, unkritisch |
 | Newsletter-Zähler (`localStorage`) | `parseInt`, nur Zahl | unverändert, unkritisch |
 | URL-Parameter und Hash | werden von keinem Tool gelesen | unverändert |
+| `tiv_tools_recent` (Hub, „Zuletzt genutzt“) | neu | gespeichert werden nur Pfade. Der Hub zeigt einen Eintrag nur, wenn eine Tool-Karte genau diesen Pfad als `href` hat, Linktext und Ziel kommen von der Karte (`textContent`), nie aus dem Speicher |
+| `tiv_tools_saved` (Merkliste) | neu | wie oben: nur Pfade, angezeigt wird eine Kopie der Listenzeile, die die Seite selbst unter diesem Pfad führt |
+| `tiv_tools_used`, `tiv_tools_a2hs` | neu | reine Schalter (`'1'` bzw. `'0'`) |
+| Tippfehler-Vorschläge (`suggest()`) | neu | Vorschläge sind Einträge aus den eigenen Daten, gerendert per `createElement` und `textContent` |
 | `make_redirect_stubs.py` | hängt `location.search + location.hash` an ein festes Ziel und ruft `location.replace` auf, kein DOM | unverändert, kein offener Redirect (Ziel-Host ist fest) |
 
 Ergebnis: Eine ausnutzbare Lücke gab es nicht, die Tools waren aber nur so lange sicher, wie in

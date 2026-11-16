@@ -1,0 +1,72 @@
+/* Teilgrafiken im Corporate Design 2026. Schrift und Abstände wie auf der Website:
+   Fraunces Black (Aussage), Inter Bold (Absatz), Fraunces Bold Italic (Top-Info mit Strich),
+   grüner Punkt hinter der Headline, gelber Marker hinter EINEM Wort, Logo komprimiert unten.
+   Flächenregel: Nachschlage-Karten (OG, Reise) auf Light, Aussage-Karten (Veganizer) auf Dunkelgrün. */
+@font-face{font-family:"Fraunces";src:url("__FONTS__/fraunces-var.woff2") format("woff2");font-weight:300 900;font-style:normal}
+@font-face{font-family:"Fraunces";src:url("__GEN__/fonts/fraunces-var-italic.woff2") format("woff2");font-weight:300 900;font-style:italic}
+@font-face{font-family:"Inter";src:url("__FONTS__/inter-400.woff2") format("woff2");font-weight:400;font-style:normal}
+@font-face{font-family:"Inter";src:url("__FONTS__/inter-400i.woff2") format("woff2");font-weight:400;font-style:italic}
+@font-face{font-family:"Inter";src:url("__FONTS__/inter-600.woff2") format("woff2");font-weight:600;font-style:normal}
+@font-face{font-family:"Inter";src:url("__FONTS__/inter-700.woff2") format("woff2");font-weight:700;font-style:normal}
+:root{--light:#F3EBE3;--ink:#0A4A4A;--ink-2:#3B5753;--mute:#5B6F6B;--green:#29A579;--yellow:#EBD75A;--dark:#0B2624}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%}
+body{font-family:"Inter",sans-serif;-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision;font-feature-settings:"kern","liga","calt"}
+.card{position:relative;width:100%;height:100%;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.light{background:var(--light);color:var(--ink);--rule:rgba(10,74,74,.28);--soft:var(--ink-2);--quiet:var(--mute)}
+.green{background:var(--ink);color:var(--light);--rule:rgba(243,235,227,.3);--soft:var(--light);--quiet:rgba(243,235,227,.78)}
+.top{display:flex;align-items:center;gap:.7em;font:italic 700 1em/1 "Fraunces",serif;font-variation-settings:"opsz" 40;letter-spacing:-.005em;white-space:nowrap}
+.top::after{content:"";flex:0 0 2.6em;height:2px;background:currentColor}
+.green .top{color:var(--yellow)}
+.main{min-height:0;overflow:hidden;display:flex;flex-direction:column;justify-content:center}
+h1{font:900 1em/1 "Fraunces",serif;font-variation-settings:"opsz" 144;font-feature-settings:"kern","liga","ss01";letter-spacing:-.035em;text-wrap:balance;hyphens:manual}
+.nb{white-space:nowrap}
+.dot{display:inline-block;width:.19em;height:.19em;border-radius:50%;background:var(--green);margin-left:.06em}
+mark{display:inline-block;background:var(--yellow);color:var(--ink);padding:.0em .13em .05em;margin:0 -.03em;border-radius:2px;transform:rotate(-1.6deg)}
+.sticker{display:inline-block;background:var(--yellow);color:var(--ink);font:700 1em/1 "Inter",sans-serif;letter-spacing:.1em;text-transform:uppercase;padding:.6em .8em .5em;border-radius:2px;transform:rotate(-2deg)}
+.kicker{font:700 1em/1.2 "Inter",sans-serif;letter-spacing:.12em;text-transform:uppercase}
+.green .kicker{color:var(--yellow)}
+.light .kicker{color:var(--quiet)}
+.foot{display:grid;grid-template-columns:1fr auto 1fr;align-items:end;border-top:1px solid var(--rule);font:600 1em/1 "Inter",sans-serif;color:var(--quiet)}
+.foot img{display:block}
+.foot span:last-child{text-align:right}
+/* Ränder je Serie auf allen vier Seiten gleich (OG 64, Veganizer 72, Reise 76). Größen so,
+   dass die Karte auch bei 360 px Darstellungsbreite lesbar bleibt (kleinste Schrift >= 8 px). */
+/* ---------- OG 1200 x 630 ---------- */
+.og{padding:64px}
+.og .top{font-size:32px}
+.og h1{font-size:112px}
+.og .sub{margin-top:28px;max-width:960px;font:700 38px/1.32 "Inter",sans-serif;color:var(--soft);text-wrap:balance}
+.og .foot{padding-top:26px;font-size:27px;grid-template-columns:auto 1fr}
+.og .sticker{position:absolute;right:64px;top:54px;font-size:21px}
+/* ---------- Veganizer 1080 x 1080 ---------- */
+.vz{padding:72px}
+.vz .top{font-size:34px}
+.vz .main{justify-content:center;padding:32px 0}
+.vz h1{font-size:104px;line-height:1.02}
+.vz .fact{margin-top:48px;padding-top:40px;border-top:1px solid var(--rule)}
+.vz .fact p{font:700 44px/1.36 "Inter",sans-serif;text-wrap:pretty}
+.vz .fact p.kicker{font:700 24px/1.2 "Inter",sans-serif;margin-bottom:20px}
+.vz .fact p.src{margin-top:22px;font:400 28px/1.4 "Inter",sans-serif;color:var(--quiet)}
+.vz .foot{padding-top:30px;font-size:27px}
+/* ---------- Reise 1080 x 1920 ---------- */
+.rs{padding:76px}
+.rs .top{font-size:38px}
+.rs .sticker{position:absolute;top:66px;right:76px;font-size:22px}
+.rs .main{justify-content:flex-start;padding-top:64px}
+.rs .kicker{font-size:25px}
+.rs h1{font-size:150px;margin-top:24px;line-height:1.0}
+.rs .de{font:600 34px/1.3 "Inter",sans-serif;color:var(--quiet)}
+.rs h1+.rom{margin-top:16px}
+.rs h1+.de,.rs h1+.rom+.de{margin-top:18px}
+.rs .rom{font:italic 400 32px/1.3 "Inter",sans-serif;color:var(--quiet);margin-top:10px}
+.rs .rows{margin-top:48px;border-top:2px solid var(--ink)}
+.rs .row{padding:30px 0 34px;border-bottom:1px solid var(--rule)}
+.rs .row:last-child{border-bottom:0}
+.rs .x{margin-top:12px;font:900 66px/1.1 "Fraunces",serif;font-variation-settings:"opsz" 72;font-feature-settings:"ss01";letter-spacing:-.02em;text-wrap:balance}
+.rs .foot{padding-top:34px;font-size:29px}
+/* Schriften ohne Fraunces-Abdeckung: Systemschrift mit voller Abdeckung statt Glyphen-Mix */
+.sys-el h1,.sys-el .x{font-family:"Georgia","Times New Roman",serif;font-weight:700;letter-spacing:-.01em}
+.sys-ja h1,.sys-ja .x{font-family:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif;font-weight:800;letter-spacing:0;line-height:1.2}
+.sys-ja h1{line-height:1.12}
+.sys-ja .x{text-wrap:wrap;word-break:auto-phrase}

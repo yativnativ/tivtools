@@ -77,6 +77,17 @@ zum Testen bevor es live geht.
 - **Keine `style`-Attribute, keine Inline-Handler**: Die Content-Security-Policy kommt ohne
   `'unsafe-inline'` aus, der Build bricht ab, sobald `style="…"` im Markup steht. Details und
   der Vorschlag für den Proxy-Worker stehen in `SECURITY.md`.
+- **Typo-Skala als Tokens** (`:root` in `CSS`): Text 13/15/17/20, Versalien 11 und 13, Display 22 und
+  vier fluide Stufen. Laufweite Display -.035/-.022/-.012em, Versalien .08em (13 px) und .1em (11 px).
+  Zeilenhöhen 1 / 1.05 / 1.15 / 1.3 / 1.5 / 1.6. Senkrechte Abstände 2/4/8/12/16/24/32/48 px.
+  Fließtext 52ch breit. Neue Regeln bitte aus dieser Skala bedienen, keine Einzelwerte.
+- **Deutsche Typografie beim Bauen**: `typo_html()` setzt im sichtbaren Text „ “ und geschützte
+  Leerzeichen vor Einheiten, `E()` in den Tool-Skripten macht dasselbe für per Skript gerenderte
+  Texte. Title, Description und JSON-LD bleiben unberührt.
+- **Bindung ohne Konto** (alles in `localStorage`, nichts geht an einen Server): „Zuletzt genutzt“
+  auf dem Hub, Merkliste in den Nachschlage-Tools (`SAVE_TOOLS`), abweisbarer Startbildschirm-Hinweis
+  nach der ersten erfolgreichen Nutzung (`A2HS_TOOLS`), ein Angebot je Seite (`OFFERS`), ein nächster
+  Schritt am Ende jeder Detailseite (`NEXT_STEP`), Web-App-Manifest (`manifest.webmanifest`).
 - **JS nur, wo es gebraucht wird**: ein kleines Seitenskript (Menü, Suche, Teilen, Newsletter),
   dazu das Tool-Skript der jeweiligen Seite. Detailseiten haben kein Tool-Skript.
 - **SEO pro Detailseite**: FAQPage- + BreadcrumbList-Schema, Canonical,
@@ -85,3 +96,19 @@ zum Testen bevor es live geht.
 - **Faktenqualität**: `data/enummern-data.json` ist die Single Source of
   Truth. Regeln und Quellen stehen in `HANDOFF.md`. Bei Erweiterungen immer
   2 unabhängige Quellen gegenchecken, Disclaimer bleibt auf jeder Seite.
+
+## Teilgrafiken (OG, Veganizer, Reise)
+
+`python3 make_share_cards.py` rendert alle vorgefertigten PNGs neu: `og-cards/` (1200 x 630),
+`grafik-cards/` (1080 x 1080) und `reise-cards/` (1080 x 1920). Vorlage ist HTML mit denselben
+Schriften wie die Website (`share-cards/card.css`), gerendert mit Chromium über Playwright
+(`share-cards/render.mjs`, Node-Pfad über `NODE`, Playwright-Modul über `PLAYWRIGHT`).
+`--sheets DIR` legt zusätzlich Kontaktbögen und eine Handy-Probe (360 px je Karte) ab. Das Skript
+meldet Überlauf, zu knappe Ränder und ein einzelnes Wort in der letzten Headline-Zeile.
+
+Texte kommen aus `data/` (Veganizer: `title`, `fakt`, `quelle`; Reise: sechs Sätze, bei Sprachen mit
+Umschrift fünf) bzw. aus `OG_TEXT` im Skript. Ist der Fakt länger als 150 Zeichen, kürzt `shorten()`
+nur durch Weglassen. Griechisch und Japanisch laufen über macOS-Systemschriften (Georgia, Hiragino
+Sans), die Abdeckung prüft das Skript vor dem Rendern. Dateinamen nie ändern, sie sind verlinkt und
+als `og:image` gesetzt. `grafik-src/`, `og-assets/` und `site-illu/` (Illustrationen der alten
+Karten) werden von den neuen Karten nicht mehr benutzt.
