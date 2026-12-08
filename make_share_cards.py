@@ -41,7 +41,7 @@ OG_TEXT = {
     "vegan-ersetzen": ("Tool · Ersetzen", "Vegan-Ersatz-Finder", "Ei, Butter, Käse, Gelatine: die beste pflanzliche Alternative mit Menge."),
     "naehrstoffrechner": ("Tool · Nährstoffe", "Nährstoff-Rechner", "Protein, B12, Eisen, Omega-3 und Calcium für deinen Bedarf."),
     "ist-das-vegan": ("Tool · Check", "Ist das vegan?", "Lebensmittel eingeben und die versteckten tierischen Fallen sofort sehen."),
-    "impact-rechner": ("Tool · Impact", "Impact-Rechner", "Gerettete Tiere, gespartes CO2, Wasser und Ackerland deiner Ernährung."),
+    "impact-rechner": ("Tool · Impact", "Impact-Rechner", "Was vegane Ernährung rechnerisch bedeutet: Klima, Landtiere und Agrarfläche."),
     "saisonkalender": ("Tool · Saison", "Saisonkalender", "Welches Obst und Gemüse gerade regional Saison hat, Monat für Monat."),
     "pflanzendrink-vergleich": ("Tool · Vergleich", "Pflanzendrink-Vergleich", "Hafer, Soja, Mandel und Co. für Kaffee, Backen, Protein und Klima."),
     "protein-tabelle": ("Tool · Protein", "Protein-Tabelle", "Die proteinreichsten pflanzlichen Lebensmittel, durchsuchbar pro 100 g."),
