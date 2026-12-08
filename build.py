@@ -2935,7 +2935,7 @@ def build_food_detail(f, meta, foods):
     body = site_header("Ist das vegan?") + f"""
 <nav class="crumbs" aria-label="Breadcrumb"><a href="{url('/')}">Tools</a><span>›</span><a href="{url(FOOD_BASE)}">Ist das vegan?</a><span>›</span>{esc(name)}</nav>
 <section class="hero left">
-  <div class="eyebrow">{esc(f["category"])} · Vegan-Check</div>
+  <div class="eyebrow">{esc(f["category"])} · Vegan-Ratgeber</div>
   <h1 class="detail">Ist {esc(name)} <span class="q">vegan?</span></h1>
 </section>
 
@@ -2998,7 +2998,7 @@ def build_food_detail(f, meta, foods):
         },
     ]
     lead = {"yes": f"{name} ist in der Regel vegan.", "maybe": f"{name} ist nicht immer vegan.", "no": f"{name} ist meist nicht vegan."}[status]
-    desc = f"{lead} {f['info']} Status, Erklärung und Fallen im Vegan-Checker von This Is Vegan."
+    desc = f"{lead} {f['info']} Status, Erklärung und Fallen im Vegan-Ratgeber von This Is Vegan."
     if len(desc) > 155:
         desc = f"{lead} {f['info']}"
         if len(desc) > 155:
