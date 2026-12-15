@@ -1491,6 +1491,7 @@ OG_MAP = {
     "/getraenke-vegan/": "getraenke-vegan",
     "/vegane-einkaufsliste/": "vegane-einkaufsliste",
     "/vegan-vokabeln/": "vegan-vokabeln",
+    "/weihnachtsbrief/": "weihnachtsbrief",
 }
 
 
@@ -1517,6 +1518,7 @@ TOOLS = {
     "schriftarten": ("/creator/schriftarten/", "Schriftarten-Generator", "Text in 18 Stilen"),
     "bild-freistellen": ("/creator/bild-freistellen/", "Bild freistellen", "Hintergrund entfernen"),
     "hashtags": ("/creator/hashtags/", "Hashtag-Helfer", "Vegane Hashtag-Sets"),
+    "weihnachtsbrief": ("/weihnachtsbrief/", "Weihnachtsbrief", "Post vom Festtagsbraten"),
 }
 RELATED = {
     "hub": ["ist-das-vegan", "naehrstoffrechner", "veganizer"],
@@ -1541,6 +1543,7 @@ RELATED = {
     "schriftarten": ["hashtags", "bild-freistellen", "veganizer"],
     "bild-freistellen": ["schriftarten", "hashtags", "creator"],
     "hashtags": ["schriftarten", "bild-freistellen", "creator"],
+    "weihnachtsbrief": ["veganizer", "vegan-ersetzen", "vegane-einkaufsliste"],
 }
 # Echte Magazin-Artikel (per WP-API geprüft): key -> (kicker, title, pfad, thumb-slug)
 ART_POOL = {
@@ -2455,6 +2458,7 @@ def build_hub(meta, adds, ings, nutrients):
         ("unterwegs", "Unterwegs", "Für die Reise, das Restaurant und das Gespräch am Familientisch.", [
             ("Vegan auf Reisen", REISE_BASE, "„Ich bin vegan“ und die wichtigsten Sätze in 12 Sprachen, zum Vorlesen oder Zeigen im Restaurant.", "Spickzettel öffnen", "urlaub restaurant sprache uebersetzung englisch spanisch", True),
             ("Vegan-Vokabeln", VOK_BASE, "Begriffe rund um Tierschutz und Veganismus in 12 Sprachen lernen, mit Karteikarten, Quiz und Glossar.", "Vokabeln lernen", "sprachen glossar lernen quiz", True),
+            ("Weihnachtsbrief", WB_BASE, "Ein Brief, der wie Post vom alten Freund beginnt und zum veganen Festessen einlädt. Als PDF, Ausdruck oder E-Mail.", "Brief schreiben", "weihnachten fest familie brief streich gans karpfen menue", True),
             ("Veganizer", VEG_BASE, "Ruhige, fundierte Antworten auf die häufigsten Sprüche gegen Veganer, mit Studien und Links, zum Teilen per WhatsApp.", "Onkel Bernd kontern", "argumente sprueche antworten konter diskussion", False),
         ]),
         ("creator", "Creator", "Für vegane, Tierschutz- und Food-Accounts auf Instagram, TikTok und Co.", [
@@ -2651,6 +2655,12 @@ def build_hub(meta, adds, ings, nutrients):
                         "position": 20,
                         "name": "Vegan- & Tierschutz-Vokabeln in 12 Sprachen",
                         "url": abs_url(VOK_BASE),
+                    },
+                    {
+                        "@type": "ListItem",
+                        "position": 21,
+                        "name": "Weihnachtsbrief-Generator",
+                        "url": abs_url(WB_BASE),
                     },
                 ],
             },
@@ -6052,6 +6062,249 @@ def build_vokabeln(meta, data):
     )
 
 
+# ---------------------------------------------------------------- Weihnachtsbrief-Generator
+# Augenzwinkernder Weihnachtsbrief (Brief, PDF, Druck, E-Mail). Skript und Styles liegen in
+# weihnachtsbrief/ (app.js, app.css) und werden inline eingesetzt (Hash in der CSP). Die drei
+# Bibliotheken fürs PDF (html2canvas, jsPDF) und den QR-Code kommen vom eigenen Ursprung (/lib/).
+# Freischalten ohne Logo: Newsletter-Anmeldung (Mailchimp, Double-Opt-in), gemerkt im localStorage.
+WB_BASE = "/weihnachtsbrief/"
+WB_META = {"lastUpdated": "2026-12-15"}
+WB_DIR = ROOT / "weihnachtsbrief"
+WB_BOOK = MAIN_SITE + "/vegane-weihnachten-rezeptbuch/"
+
+WB_SPRITE = ('<svg class="sprite" aria-hidden="true" focusable="false">'
+             '<symbol id="wbi-mix" viewBox="0 0 24 24"><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></symbol>'
+             '<symbol id="wbi-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>'
+             '<symbol id="wbi-down" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></symbol>'
+             '<symbol id="wbi-print" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z"/></symbol>'
+             '</svg>')
+
+
+def _wb_ic(name):
+    return f'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#wbi-{name}"/></svg>'
+
+
+def build_weihnachtsbrief(meta):
+    css = (WB_DIR / "app.css").read_text(encoding="utf-8")
+    css = css.replace("url(/fonts/", "url(" + url("/fonts/x.woff2")[:-len("x.woff2")])
+    cfg = {"logo": url("/logo-mark.svg"), "h2c": url("/lib/html2canvas.min.js"),
+           "jspdf": url("/lib/jspdf.umd.min.js"), "self": abs_url(WB_BASE)}
+    js = "var WBC=" + js_json(cfg) + ";\n" + (WB_DIR / "app.js").read_text(encoding="utf-8")
+    follow = "".join(
+        f'<a href="{href}" target="_blank" rel="noopener" aria-label="{esc(label)}">{icon(key)}</a>'
+        for key, label, href in NL_SOCIALS
+    )
+    ig, tt = "https://www.instagram.com/thisisvegan.magazin/", "https://www.tiktok.com/@this_is_vegan"
+    body = site_header("Weihnachtsbrief") + f"""<style>{css}</style>
+{WB_SPRITE}
+<nav class="crumbs" aria-label="Breadcrumb"><a href="{url('/')}">Tools</a><span>›</span>Weihnachtsbrief</nav>
+<section class="hero">
+  <div class="eyebrow">Weihnachts-Special</div>
+  <h1>Post vom alten <span class="q">Freund.</span></h1>
+  <p class="sub">Ein Weihnachtsbrief mit Augenzwinkern: Er klingt wie ein Gruß unter alten Bekannten, bis klar wird, wer da eigentlich schreibt. Am Ende steht die Einladung zum veganen Festessen.</p>
+</section>
+
+<div class="wb" id="wb">
+<div class="wb-tool">
+ <div class="wb-ctrls">
+  <section class="wb-panel">
+   <h2 class="nodot">Für wen?</h2>
+   <div class="wb-seg" id="wb-presets">
+    <button type="button" data-preset="oma">Oma &amp; Opa</button><button type="button" data-preset="eltern">Eltern</button><button type="button" data-preset="jung">Geschwister &amp; Freunde</button><button type="button" data-preset="familie">Ganze Familie</button><button type="button" data-preset="formell">Förmlich mit Sie</button>
+   </div>
+   <label class="wb-fl"><span>Name in der Anrede</span><input type="text" id="wb-name" placeholder="Oma Gerda" autocomplete="off"></label>
+   <div class="wb-lbl">Anrede</div>
+   <div class="wb-seg" data-k="gen"><button type="button" data-v="m">Lieber …</button><button type="button" data-v="w">Liebe …</button><button type="button" data-v="g">Liebe … (mehrere)</button></div>
+   <div class="wb-lbl">Ansprache</div>
+   <div class="wb-seg" data-k="mode"><button type="button" data-v="du">du</button><button type="button" data-v="Sie">Sie</button><button type="button" data-v="ihr">ihr</button></div>
+   <div class="wb-lbl">Tonfall</div>
+   <div class="wb-seg" data-k="age"><button type="button" data-v="jung">Jung &amp; locker</button><button type="button" data-v="mittel">Herzlich</button><button type="button" data-v="alt">Klassisch</button></div>
+   <div class="wb-lbl">Humor</div>
+   <div class="wb-seg" data-k="humor"><button type="button" data-v="sanft">Sanft</button><button type="button" data-v="frech">Frech</button></div>
+   <p class="wb-fair"><b>Fair bleiben:</b> Der Brief ist für Menschen, die gern mitlachen. Wer gerade allein ist, trauert oder krank ist, freut sich mehr über den ehrlichen Brief von „Ich selbst“ oder über einen Anruf.</p>
+  </section>
+
+  <section class="wb-panel">
+   <h2 class="nodot">Wer schreibt wirklich?</h2>
+   <div class="wb-seg" data-k="snd">
+    <button type="button" data-v="gans">Die Gans</button><button type="button" data-v="ente">Die Ente</button><button type="button" data-v="karpfen">Der Karpfen</button><button type="button" data-v="wuerstchen">Das Würstchen</button><button type="button" data-v="truthahn">Der Truthahn</button><button type="button" data-v="reh">Das Reh</button><button type="button" data-v="ich">Ich selbst</button>
+   </div>
+   <label class="wb-fl" id="wb-tnameL"><span>Name des Tiers (optional)</span><input type="text" id="wb-tname" placeholder="Gerda" autocomplete="off"></label>
+   <label class="wb-fl"><span>Dein Name fürs PS</span><input type="text" id="wb-abs" placeholder="Jana" autocomplete="off"></label>
+   <p class="wb-hint">Im PS löst du auf, dass der Brief von dir kommt. So bleibt es ein Spaß unter Leuten, die sich kennen.</p>
+   <label class="wb-fl"><span>Ort für die Datumszeile (optional)</span><input type="text" id="wb-ort" placeholder="Leipzig" autocomplete="off"></label>
+  </section>
+
+  <section class="wb-panel">
+   <h2 class="nodot">Menü &amp; Rezepte</h2>
+   <label class="wb-fl"><span>Was es geben wird</span><textarea id="wb-menu" rows="3"></textarea></label>
+   <p class="wb-hint">Leer lassen, wenn das Menü eine Überraschung bleiben soll.</p>
+   <label class="wb-chk"><input type="checkbox" id="wb-qr"><span>QR-Code zum veganen Weihnachts-Rezeptbuch abdrucken</span></label>
+  </section>
+
+  <section class="wb-panel">
+   <h2 class="nodot">Textbausteine</h2>
+   <p class="wb-hint">Der Pfeil gibt einem Baustein eine andere Formulierung. Im Brief kannst du jeden Absatz anklicken und frei umschreiben.</p>
+   <div class="wb-blocks" id="wb-blocks"></div>
+   <div class="wb-row">
+    <button class="btn btn--line" id="wb-mix" type="button">{_wb_ic("mix")}Alles neu mischen</button>
+    <button class="btn btn--line" id="wb-undo" type="button">{_wb_ic("undo")}Rückgängig</button>
+   </div>
+  </section>
+
+  <section class="wb-panel">
+   <h2 class="nodot">Aussehen</h2>
+   <label class="wb-chk"><input type="checkbox" id="wb-xmas"><span>Weihnachtsdesign</span></label>
+   <div class="wb-lbl">Schrift</div>
+   <div class="wb-seg" data-k="hand"><button type="button" data-v="0">Gedruckt, Unterschrift von Hand</button><button type="button" data-v="1">Alles in Schreibschrift</button></div>
+   <div class="wb-lbl">Handschrift</div>
+   <div class="wb-seg" data-k="font"><button type="button" class="f-caveat" data-v="caveat">Locker</button><button type="button" class="f-dancing" data-v="dancing">Geschwungen</button><button type="button" class="f-apple" data-v="apple">Füller</button></div>
+   <div class="wb-lbl">Tinte</div>
+   <div class="wb-seg" data-k="ink"><button type="button" data-v="blau">Königsblau</button><button type="button" data-v="schwarz">Schwarz</button></div>
+  </section>
+ </div>
+
+ <section class="wb-view" aria-label="Vorschau">
+  <div class="wb-tabs" role="tablist">
+   <button type="button" role="tab" id="wb-t-brief" aria-controls="wb-p-brief">Brief</button>
+   <button type="button" role="tab" id="wb-t-mail" aria-controls="wb-p-mail">E-Mail</button>
+   <button type="button" role="tab" id="wb-t-film" aria-controls="wb-p-film">Zum Filmen</button>
+  </div>
+
+  <div id="wb-p-brief" role="tabpanel" aria-labelledby="wb-t-brief">
+   <div class="wb-desk"><div class="wb-stage" id="wb-stage"><div class="wb-paper" id="wb-paper"></div></div></div>
+   <div class="wb-bar">
+    <div class="wb-row">
+     <button class="btn" id="wb-pdf" type="button">{_wb_ic("down")}<span>PDF herunterladen</span></button>
+     <button class="btn btn--line" id="wb-print" type="button">{_wb_ic("print")}<span>Drucken</span></button>
+    </div>
+    <p class="wb-free" id="wb-free"></p>
+   </div>
+   <p class="wb-warn" id="wb-over" hidden>Der Text ist lang und wird klein gesetzt. Schalte einen Baustein ab oder kürze einen Absatz.</p>
+  </div>
+
+  <div id="wb-p-mail" role="tabpanel" aria-labelledby="wb-t-mail" hidden>
+   <div class="wb-mail">
+    <div class="hd">
+     <div><span>An</span><input type="email" id="wb-to" placeholder="oma@beispiel.de" autocomplete="off"></div>
+     <div><span>Betreff</span><strong id="wb-subj"></strong><button class="wb-ico" id="wb-subjMix" type="button" title="Anderer Betreff" aria-label="Anderer Betreff">{_wb_ic("mix")}</button></div>
+    </div>
+    <div class="band" id="wb-mband"></div><div class="txt" id="wb-mtxt"></div>
+   </div>
+   <div class="wb-row mt">
+    <button class="btn" id="wb-cpHtml" type="button">Mit Design kopieren</button>
+    <button class="btn btn--line" id="wb-cpTxt" type="button">Nur Text kopieren</button>
+    <button class="btn btn--line" id="wb-cpSubj" type="button">Betreff kopieren</button>
+    <a class="btn btn--line" id="wb-mailto" href="mailto:">Im Mailprogramm öffnen</a>
+   </div>
+   <p class="wb-hint mt">„Mit Design kopieren“ und in Gmail, Outlook oder Apple Mail einfügen. Öffnet sich kein Mailprogramm, Betreff und Text kopieren und selbst einfügen.</p>
+  </div>
+
+  <div id="wb-p-film" role="tabpanel" aria-labelledby="wb-t-film" hidden>
+   <div class="wb-film">
+    <h2 class="nodot">So wird die Reaktion filmreif</h2>
+    <ol>
+     <li><div><b>Nur mit den Richtigen</b>Am besten mit Menschen, die Spaß verstehen und dich gut kennen. Nicht mit jemandem, der gerade einsam ist oder eine schwere Zeit hat.</div></li>
+     <li><div><b>Kamera vorher aufstellen</b>Handy auf Brusthöhe gegenüber dem Platz, an dem gelesen wird. Hochkant für Reels und TikTok, quer für YouTube.</div></li>
+     <li><div><b>Echt aussehen lassen</b>In Schreibschrift ausdrucken, falten, in einen Umschlag mit Briefmarke stecken.</div></li>
+     <li><div><b>Laut vorlesen lassen</b>„Da ist Post für dich, liest du mal vor?“ Bei der Enthüllung nicht dazwischenreden.</div></li>
+     <li><div><b>Gleich auflösen</b>Direkt danach in den Arm nehmen, den QR-Code zeigen und zusammen ein Rezept aussuchen.</div></li>
+     <li><div><b>Vor dem Posten fragen</b>Erst veröffentlichen, wenn die gefilmte Person einverstanden ist.</div></li>
+    </ol>
+    <div class="wb-tag">
+     <p><b>Reaktion im Kasten?</b> Tagg uns, wenn du sie postest. Dann lachen wir mit und teilen die schönsten Momente (natürlich nur mit Einverständnis).</p>
+     <div class="wb-row"><a class="btn btn--sm" href="{ig}" target="_blank" rel="noopener">{icon("instagram")}@thisisvegan.magazin</a><a class="btn btn--sm btn--line" href="{tt}" target="_blank" rel="noopener">{icon("tiktok")}@this_is_vegan</a></div>
+    </div>
+   </div>
+  </div>
+ </section>
+</div>
+
+<div class="wbscrim" id="wbscrim" hidden></div>
+<aside class="wbsheet" id="wbsheet" hidden role="dialog" aria-modal="true" aria-labelledby="wbsheet-h">
+ <button class="nlx" type="button" id="wbsheet-x" aria-label="Schließen">×</button>
+ <div id="wbstep1">
+  <h2 class="nodot" id="wbsheet-h">Ohne Logo gefällig?</h2>
+  <p class="nlsub">Trag dich in unseren Newsletter ein, dann bekommst du den Brief ohne Logo und Wasserzeichen. Einmal pro Woche Rezepte, Recherchen und Deals, kostenlos.</p>
+  <form class="nlform" id="wbsheet-form" action="{NL_ACTION}" method="post" target="_blank">
+   <label class="nlsr" for="wbsheet-mail">E-Mail-Adresse</label>
+   <input type="email" name="EMAIL" id="wbsheet-mail" placeholder="deine@email.de" required autocomplete="email" inputmode="email">
+   <div class="nlhp" aria-hidden="true"><input type="text" name="{NL_HONEYPOT}" tabindex="-1" value="" autocomplete="off"></div>
+   <button type="submit" name="subscribe">Anmelden</button>
+   <label class="nlconsent" for="wbsheet-ok"><input type="checkbox" name="consent" id="wbsheet-ok" value="1" required><span>Ja, schickt mir den Newsletter mit Artikeln, Rezepten und Angeboten von uns und unseren Partnern. Die <a href="{NL_PRIVACY}" target="_blank" rel="noopener">Datenschutzerklärung</a> habe ich gelesen, abmelden kann ich mich jederzeit.</span></label>
+  </form>
+  <p class="nllegal">Versand über Mailchimp (Intuit Inc., USA). Du bekommst zuerst eine Mail mit Bestätigungslink, eingetragen bist du erst danach.</p>
+  <div class="wb-skip"><button type="button" id="wbsheet-skip">Mit kleinem Logo weiter</button><span>Kein Problem, der Brief bleibt gratis.</span></div>
+ </div>
+ <div class="wb-thanks" id="wbstep2" hidden>
+  <h2 class="nodot">Danke dir!</h2>
+  <p>Bestätige die Anmeldung gleich in deinem Postfach. Dein Brief kommt ab jetzt ohne Logo.</p>
+  <button class="btn" type="button" id="wbsheet-go">Weiter</button>
+ </div>
+ <div class="nlfollow"><span class="nlflabel">Und folg uns gern</span><div class="nlicons">{follow}</div></div>
+</aside>
+<div class="wb-toast" id="wb-toast" role="status" aria-live="polite"></div>
+</div>
+
+<section class="section">
+  <h2>So funktioniert’s</h2>
+  <div class="wb-steps">
+    <div><h3>Empfänger wählen</h3><p>Oma, Eltern, Geschwister oder die ganze Familie: Ein Klick stellt Anrede, du oder Sie und den Tonfall ein, von locker bis klassisch.</p></div>
+    <div><h3>Absender verraten</h3><p>Gans, Karpfen, Würstchen oder Reh schreiben „in alter Freundschaft“. Oder du schreibst ganz ehrlich als du selbst.</p></div>
+    <div><h3>Ausdrucken oder mailen</h3><p>Als PDF oder direkt drucken, mit oder ohne Weihnachtsdesign, in Druckschrift oder komplett in Schreibschrift. Oder als E-Mail kopieren.</p></div>
+  </div>
+</section>
+
+<section class="section">
+  <h2>Warum wir den Brief gebaut haben</h2>
+  <p class="prose">Über vegane Weihnachten wird an vielen Familientischen gestritten, bevor überhaupt jemand probiert hat. Ein Brief, über den alle lachen, öffnet mehr Türen als jede Diskussion. Er sagt freundlich, worum es geht: Für ein Fest der Liebe muss kein Tier sterben, und satt wird trotzdem jeder. Das PS löst auf, wer wirklich dahintersteckt, und mit dem QR-Code landen alle direkt bei den Rezepten.</p>
+  <p class="prose">Wichtig ist uns, dass der Spaß fair bleibt. Die Texte machen niemandem Vorwürfe und spielen nicht mit Gefühlen von Menschen, die sich über Post von einem alten Freund wirklich freuen würden. Für alle, die keinen Streich wollen, gibt es die ehrliche Variante „Ich selbst“.</p>
+  <div class="btnrow"><a class="btn" href="{WB_BOOK}">Zum veganen Weihnachts-Rezeptbuch →</a></div>
+</section>
+""" + site_footer(meta, full_disclaimer=False) + f'\n<script src="{url("/lib/qrcode.js")}"></script>\n<script>{js}</script>'
+
+    jsonld = [
+        {
+            "@context": "https://schema.org",
+            "@type": "WebApplication",
+            "name": "Weihnachtsbrief-Generator",
+            "url": abs_url(WB_BASE),
+            "applicationCategory": "LifestyleApplication",
+            "operatingSystem": "Web",
+            "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"},
+            "description": "Erstellt einen augenzwinkernden Weihnachtsbrief, der wie Post von einem alten Freund beginnt und zum veganen Festessen einlädt. Als PDF, zum Drucken oder als E-Mail.",
+            "publisher": {"@type": "Organization", "name": "This Is Vegan", "url": MAIN_SITE},
+        },
+        {
+            "@context": "https://schema.org",
+            "@type": "FAQPage",
+            "mainEntity": [
+                {"@type": "Question", "name": "Kostet der Weihnachtsbrief etwas?",
+                 "acceptedAnswer": {"@type": "Answer", "text": "Nein. Der Brief ist kostenlos und trägt dann ein kleines This-Is-Vegan-Logo. Wer sich für den Newsletter anmeldet, bekommt ihn ohne Logo und Wasserzeichen."}},
+                {"@type": "Question", "name": "Werden meine Texte gespeichert?",
+                 "acceptedAnswer": {"@type": "Answer", "text": "Nur in deinem Browser, damit du später weitermachen kannst. Der Brief wird auf deinem Gerät erstellt und an keinen Server geschickt."}},
+                {"@type": "Question", "name": "Kann ich den Brief auch ohne Streich schreiben?",
+                 "acceptedAnswer": {"@type": "Answer", "text": "Ja. Mit dem Absender „Ich selbst“ wird daraus ein ehrlicher, herzlicher Brief, der das vegane Weihnachtsmenü ankündigt."}},
+            ],
+        },
+        {
+            "@context": "https://schema.org",
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+                {"@type": "ListItem", "position": 1, "name": "Tools", "item": abs_url("/")},
+                {"@type": "ListItem", "position": 2, "name": "Weihnachtsbrief", "item": abs_url(WB_BASE)},
+            ],
+        },
+    ]
+    return page(
+        "Weihnachtsbrief-Generator: Post vom Festtagsbraten | This Is Vegan",
+        "Weihnachtsbrief mit Augenzwinkern: Er beginnt wie Post vom alten Freund und lädt zum veganen Festessen ein. Als PDF, zum Drucken oder als E-Mail. Kostenlos.",
+        WB_BASE,
+        body,
+        jsonld,
+    )
+
+
 def build_404(meta):
     body = site_header("Tools") + f"""
 <section class="hero">
@@ -6128,6 +6381,7 @@ def main():
     # static assets
     shutil.copytree(ROOT / "assets" / "fonts", DIST / "fonts")
     shutil.copytree(ROOT / "partner-ads", DIST / "partner")
+    shutil.copytree(ROOT / "weihnachtsbrief" / "lib", DIST / "lib")
     for f in (ROOT / "static").glob("*"):
         shutil.copy(f, DIST / f.name)
 
@@ -6209,6 +6463,9 @@ def main():
 
     # Vegan-Vokabeln
     pages[VOK_BASE] = build_vokabeln(vok_data["meta"], vok_data)
+
+    # Weihnachtsbrief-Generator
+    pages[WB_BASE] = build_weihnachtsbrief(WB_META)
 
     # Creator-Bereich
     pages[CREATOR_BASE] = build_creator_hub(CREATOR_META)

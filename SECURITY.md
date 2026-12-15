@@ -147,3 +147,15 @@ ab, was trotzdem durchrutscht.
    Skripte an. Wird eines aktiviert, blockt die Hash-Richtlinie es und es steht in der Konsole.
 2. `/tools/creator/bild-freistellen/` mit einem Foto testen, einmal mit und einmal ohne
    HD-Modus.
+
+## Weihnachtsbrief (`/weihnachtsbrief/`)
+
+- PDF entsteht im Browser mit html2canvas 1.4.1 und jsPDF 2.5.1, der QR-Code mit
+  qrcode-generator 1.4.4 (alle MIT). Die Dateien liegen in `weihnachtsbrief/lib/` und werden
+  nach `/lib/` ausgeliefert, also vom eigenen Ursprung. Keine CSP-Ausnahme nötig.
+- html2canvas baut die `<style>`-Blöcke im geklonten Dokument neu auf. Deren Inhalt passt nicht
+  mehr zum Hash, die CSP blockiert sie. `app.js` gibt dem Klon die Regeln deshalb per CSSOM
+  (`adoptedStyleSheets`), das prüft die CSP nicht. Es bleibt bei Hashes, kein `'unsafe-inline'`.
+- Das Freischalten ohne Logo ist eine Gefälligkeit, keine Prüfung: Wer das Newsletter-Formular
+  abschickt, bekommt `tiv_tools_nl_done = 1` im localStorage. Die Anmeldung selbst läuft wie
+  überall per Double-Opt-in bei Mailchimp (Formular öffnet in neuem Tab).

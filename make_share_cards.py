@@ -58,6 +58,7 @@ OG_TEXT = {
     "getraenke-vegan": ("Tool · Check", "Ist mein Getränk vegan?", "Wein, Bier, Sekt und Likör im Check, samt versteckter tierischer Klärhilfen."),
     "vegane-einkaufsliste": ("Tool · Start", "Vegane Einkaufsliste", "Die komplette Starter-Küche zum Abhaken, Kopieren und Drucken. Für den Einstieg."),
     "vegan-vokabeln": ("Tool · Lernen", "Vegan-Vokabeln", "Begriffe zu Tierschutz und Veganismus in 12 Sprachen, mit Karteikarten und Quiz."),
+    "weihnachtsbrief": ("Weihnachts-Special", "Post vom Festtagsbraten", "Ein Brief wie vom alten Freund, der zum veganen Festessen einlädt. Als PDF, Ausdruck oder Mail."),
 }
 
 # Veganizer: das eine Wort hinter dem gelben Marker (Gestaltung, kein Inhalt). Fehlt ein Slug,
