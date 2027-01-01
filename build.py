@@ -5749,7 +5749,9 @@ EINK_CSS = (
     ".ecat{margin-top:32px;padding-top:24px;border-top:1px solid var(--line-strong)}"
     ".ecat h2{font-size:var(--d-s);margin-bottom:4px}"
     ".elist{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:0 var(--gutter);margin-top:12px;border-top:1px solid var(--line)}"
-    ".eitem{display:flex;gap:12px;align-items:flex-start;min-height:56px;padding:13px 0;border-bottom:1px solid var(--line);cursor:pointer}"
+    ".erow{display:flex;gap:10px;align-items:center;border-bottom:1px solid var(--line)}"
+    ".eitem{display:flex;flex:1;min-width:0;gap:12px;align-items:flex-start;min-height:56px;padding:13px 0;cursor:pointer}"
+    ".ebuy{flex:0 0 auto;display:inline-flex;align-items:center;min-height:44px;font:600 var(--t-xs)/1.3 var(--text);color:var(--ink);text-underline-offset:3px}"
     ".eitem input{position:absolute;opacity:0;width:0;height:0}"
     ".ech{flex:0 0 22px;width:22px;height:22px;border:1.5px solid var(--ink);border-radius:2px;margin-top:2px;display:flex;align-items:center;justify-content:center;background:#fff}"
     ".ech::after{content:'';width:11px;height:6px;border-left:2.5px solid #fff;border-bottom:2.5px solid #fff;transform:rotate(-45deg) scale(0);margin-top:-2px}"
@@ -5759,7 +5761,7 @@ EINK_CSS = (
     ".eitem input:checked~div b{text-decoration:line-through;color:var(--mute)}"
     ".eitem b{font:700 var(--t-m)/1.3 var(--text);color:var(--ink);display:block}"
     ".eitem small{font-size:var(--t-xs);color:var(--mute);display:block;margin-top:2px}"
-    "@media print{.ebar,.cta,.eyebrow,.sub{display:none!important}.eitem{break-inside:avoid}}"
+    "@media print{.ebuy,.afdisc,.ebar,.cta,.eyebrow,.sub{display:none!important}.eitem{break-inside:avoid}}"
 )
 
 EINK_JS = r"""
@@ -5796,6 +5798,23 @@ EINK_JS = r"""
 """.strip()
 
 
+def eink_buy(it):
+    """Werbelink je Produkt: Nutri+ ueber /go/, sonst Amazon-Suche. Frische Ware bleibt ohne Link."""
+    if it.get("nutri"):
+        u, l = f'https://this-is-vegan.com/go/{it["nutri"]}/', "Nutri+"
+    elif it.get("amzn"):
+        u, l = amazon_url(it["amzn"]), "Amazon"
+    else:
+        return ""
+    return (f'<a class="ebuy" href="{esc(u)}" target="_blank" rel="sponsored nofollow noopener" '
+            f'aria-label="{esc(it["n"])} bei {l} ansehen (Werbelink)">{l}*</a>')
+
+
+EINK_DISC = ('<p class="afdisc">* Anzeige: Werbelinks zu Nutri+ und Amazon. Kaufst du darüber, bekommen wir eine '
+             'Provision, dein Preis bleibt gleich. Als Amazon-Partner verdienen wir an qualifizierten Verkäufen. Amazon '
+             'zeigt eine Suche, dort können auch andere Produkte stehen. Schau vor dem Kauf kurz auf die Zutaten.</p>')
+
+
 def build_einkaufsliste(meta, data):
     cats = data["categories"]
     total = sum(len(c["items"]) for c in cats)
@@ -5805,19 +5824,12 @@ def build_einkaufsliste(meta, data):
         for it in c["items"]:
             note = f'<small>{esc(it["note"])}</small>' if it.get("note") else ""
             rows.append(
-                f'      <label class="eitem"><input type="checkbox" data-n="{esc(it["n"])}"><span class="ech"></span>'
-                f'<div><b>{esc(it["n"])}</b>{note}</div></label>'
+                f'      <div class="erow"><label class="eitem"><input type="checkbox" data-n="{esc(it["n"])}"><span class="ech"></span>'
+                f'<div><b>{esc(it["n"])}</b>{note}</div></label>{eink_buy(it)}</div>'
             )
         items = "\n".join(rows)
-        af = ""
-        if c["key"] == "supplemente":
-            af = ('<div class="afbox u-mt14">'
-                  + amazon_btn("Nutri+ Vitamin B12 vegan", "B12 (Nutri+)")
-                  + amazon_btn("Omega-3 Algenöl vegan", "Omega-3 (Algenöl)")
-                  + amazon_btn("veganes Vitamin D3 Flechten", "Vitamin D3")
-                  + '</div>' + AFFILIATE_DISCLOSURE)
         cats_html += (
-            f'\n<section class="ecat">\n  <h2>{esc(c["label"])}</h2>\n  <div class="elist">\n{items}\n  </div>\n{af}\n</section>'
+            f'\n<section class="ecat">\n  <h2>{esc(c["label"])}</h2>\n  <div class="elist">\n{items}\n  </div>\n</section>'
         )
 
     body = site_header("Vegane Einkaufsliste") + f"""
@@ -5835,6 +5847,7 @@ def build_einkaufsliste(meta, data):
   <button class="sharebtn" id="eprint">Drucken</button>
   <button class="sharebtn" id="ereset">Zurücksetzen</button>
 </div>
+{EINK_DISC}
 {cats_html}
 
 <section class="section">
